@@ -138,6 +138,15 @@ func Build(version string, modules []*module.Module, routes []routing.RouteInfo,
 			mm.Commands = commands
 		}
 
+		var listeners []string
+		for _, listener := range mod.Listeners() {
+			listeners = append(listeners, listener.Name())
+		}
+		if len(listeners) > 0 {
+			sort.Strings(listeners)
+			mm.Listeners = listeners
+		}
+
 		cfg, err := configSchema(mod.ConfigTarget())
 		if err != nil {
 			return nil, fmt.Errorf("manifest: module %q config: %w", mod.Name(), err)

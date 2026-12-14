@@ -20,8 +20,8 @@ var forbiddenPackageNames = map[string]bool{
 // are always allowed; external imports are controlled by
 // frameworkAllowedExternal.
 var frameworkAllowedImports = map[string][]string{
-	"":                   {"module", "config", "routing", "web", "database", "database/migration", "console", "internal/lifecycle", "internal/manifest", "internal/contract"},
-	"module":             {"config", "routing", "web", "console", "database/migration"},
+	"":                   {"module", "config", "routing", "web", "database", "database/migration", "console", "event", "observability", "internal/lifecycle", "internal/manifest", "internal/contract"},
+	"module":             {"config", "routing", "web", "console", "database/migration", "event"},
 	"config":             nil,
 	"routing":            {"web"},
 	"web":                nil,
@@ -37,6 +37,12 @@ var frameworkAllowedImports = map[string][]string{
 	"storage":            nil,
 	"auth":               {"web"},
 	"console":            nil,
+	"event":              {"observability"},
+	"observability":      {"web"},
+	"queue":              {"observability"},
+	"queue/postgres":     {"database", "database/migration", "queue"},
+	"queue/outbox":       {"database", "database/migration", "queue", "observability"},
+	"scheduler":          {"observability"},
 	"testkit":            {"", "module", "database", "config"},
 	"internal/lifecycle": nil,
 	"internal/manifest":  {"module", "routing"},
@@ -47,6 +53,10 @@ var frameworkAllowedExternal = map[string][]string{
 	"database":           {"github.com/jackc/pgx/v5"},
 	"database/migration": {"github.com/jackc/pgx/v5"},
 	"auth":               {"golang.org/x/crypto/bcrypt"},
+	"event":              {"go.opentelemetry.io/otel"},
+	"observability":      {"go.opentelemetry.io/otel", "github.com/jackc/pgx/v5"},
+	"queue":              {"go.opentelemetry.io/otel"},
+	"scheduler":          {"go.opentelemetry.io/otel"},
 }
 
 func containsString(list []string, value string) bool {

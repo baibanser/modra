@@ -33,6 +33,6 @@ jobs:
       - name: vet
         run: go vet ./...
       - name: contract
-        run: go test . -run '^(TestManifestSnapshot|TestRepositoryContract)$'
+        run: go test . -run '^(TestManifestSnapshot|TestRepositoryContract)$' -count=1
       - name: test
         run: go test -race ./...

@@ -25,6 +25,12 @@ var packageStability = map[string]string{
 	"github.com/modra-framework/modra/storage":            "provisional",
 	"github.com/modra-framework/modra/auth":               "provisional",
 	"github.com/modra-framework/modra/console":            "provisional",
+	"github.com/modra-framework/modra/event":              "provisional",
+	"github.com/modra-framework/modra/observability":      "provisional",
+	"github.com/modra-framework/modra/queue":              "provisional",
+	"github.com/modra-framework/modra/queue/postgres":     "provisional",
+	"github.com/modra-framework/modra/queue/outbox":       "provisional",
+	"github.com/modra-framework/modra/scheduler":          "provisional",
 }
 
 func stabilityFor(importPath string) string {

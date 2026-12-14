@@ -235,7 +235,7 @@ func TestScanAPIRepository(t *testing.T) {
 		t.Fatalf("migration frozen symbols = %#v", stabilities)
 	}
 	packages := PublicPackages()
-	if len(packages) != 18 {
+	if len(packages) != 24 {
 		t.Fatalf("public packages = %d: %#v", len(packages), packages)
 	}
 	for i := 1; i < len(packages); i++ {

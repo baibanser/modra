@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -19,6 +20,9 @@ type Config struct {
 	ConnectAttempts int
 	ConnectBackoff  time.Duration
 	SearchPath      string
+	// QueryTracer optionally traces Query, QueryRow, and Exec calls (for
+	// example observability.PGXTracer()). It is additive and defaults to nil.
+	QueryTracer pgx.QueryTracer
 }
 
 func (c Config) withDefaults() Config {

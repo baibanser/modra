@@ -14,30 +14,43 @@ import (
 
 	"github.com/modra-framework/modra/config"
 	"github.com/modra-framework/modra/database"
+	"github.com/modra-framework/modra/event"
 	"github.com/modra-framework/modra/internal/lifecycle"
 	"github.com/modra-framework/modra/module"
+	"github.com/modra-framework/modra/observability"
 	"github.com/modra-framework/modra/routing"
 	"github.com/modra-framework/modra/web"
 )
 
 // App is an isolated Modra application instance.
 type App struct {
-	modules    []*module.Module
-	logger     *slog.Logger
-	router     *routing.Router
-	cfg        *config.View
-	lm         *lifecycle.Machine
-	middleware []web.Middleware
-	validator  web.Validator
-	renderer   web.Renderer
-	consoleOut io.Writer
-	dbs        map[string]*database.DB
+	modules     []*module.Module
+	logger      *slog.Logger
+	router      *routing.Router
+	cfg         *config.View
+	lm          *lifecycle.Machine
+	middleware  []web.Middleware
+	validator   web.Validator
+	renderer    web.Renderer
+	consoleOut  io.Writer
+	eventBus    *event.Bus
+	telemetry   *observability.Telemetry
+	dbs         map[string]*database.DB
+	backgrounds []backgroundEntry
 
 	handler http.Handler
 
 	mu     sync.Mutex
 	server *http.Server
 	booted []*module.Module
+
+	bgCancel context.CancelFunc
+	bgDone   chan struct{}
+}
+
+type backgroundEntry struct {
+	name string
+	run  func(context.Context) error
 }
 
 // Option configures an App.
@@ -78,6 +91,37 @@ func ConsoleOutput(out io.Writer) Option {
 	return func(a *App) {
 		if out != nil {
 			a.consoleOut = out
+		}
+	}
+}
+
+// EventBus sets the App event bus. A nil bus is ignored; when omitted the App
+// creates a default bus.
+func EventBus(bus *event.Bus) Option {
+	return func(a *App) {
+		if bus != nil {
+			a.eventBus = bus
+		}
+	}
+}
+
+// Background registers a long-running component started by RunHTTP and stopped
+// before module Shutdown and database Close. A nil run function is ignored;
+// names must be unique non-empty strings validated during Configure.
+func Background(name string, run func(context.Context) error) Option {
+	return func(a *App) {
+		if run == nil {
+			return
+		}
+		a.backgrounds = append(a.backgrounds, backgroundEntry{name: name, run: run})
+	}
+}
+
+// Telemetry sets explicit observability providers. A nil telemetry is ignored.
+func Telemetry(t *observability.Telemetry) Option {
+	return func(a *App) {
+		if t != nil {
+			a.telemetry = t
 		}
 	}
 }
@@ -133,6 +177,13 @@ func New(opts ...Option) *App {
 			opt(a)
 		}
 	}
+	if a.eventBus == nil {
+		if a.telemetry != nil {
+			a.eventBus = event.NewBus(event.WithTelemetry(a.telemetry))
+		} else {
+			a.eventBus = event.NewBus()
+		}
+	}
 	return a
 }
 
@@ -166,6 +217,20 @@ func (a *App) NamedDB(name string) (*database.DB, error) {
 
 // Router returns the App router. It is frozen after Configure.
 func (a *App) Router() *routing.Router { return a.router }
+
+// EventBus returns the App event bus.
+func (a *App) EventBus() *event.Bus {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.eventBus
+}
+
+// Telemetry returns the configured telemetry, or nil.
+func (a *App) Telemetry() *observability.Telemetry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.telemetry
+}
 
 // Modules returns a copy of the registered modules.
 func (a *App) Modules() []*module.Module {
@@ -223,6 +288,16 @@ func (a *App) configure(ctx context.Context) error {
 	if err := a.validateCommandNames(); err != nil {
 		return err
 	}
+	seenBackgrounds := make(map[string]bool, len(a.backgrounds))
+	for _, bg := range a.backgrounds {
+		if strings.TrimSpace(bg.name) == "" {
+			return errors.New("modra: background name must not be empty")
+		}
+		if seenBackgrounds[bg.name] {
+			return fmt.Errorf("modra: duplicate background %q", bg.name)
+		}
+		seenBackgrounds[bg.name] = true
+	}
 
 	for _, m := range a.modules {
 		section := a.cfg.Sub("modules." + m.Name())
@@ -239,6 +314,14 @@ func (a *App) configure(ctx context.Context) error {
 	sorted, err := sortModules(a.modules)
 	if err != nil {
 		return err
+	}
+
+	var listeners []event.Listener
+	for _, m := range sorted {
+		listeners = append(listeners, m.Listeners()...)
+	}
+	if err := a.eventBus.Listen(listeners...); err != nil {
+		return fmt.Errorf("modra: register listeners: %w", err)
 	}
 
 	for _, m := range sorted {
@@ -310,6 +393,9 @@ func (a *App) buildHandler() http.Handler {
 		h = a.middleware[i](h)
 	}
 	h = web.ErrorHandler(a.logger)(h)
+	if a.telemetry != nil {
+		h = a.telemetry.HTTPMiddleware()(h)
+	}
 	h = web.RequestID()(h)
 	h = web.Recovery(a.logger)(h)
 
@@ -319,12 +405,16 @@ func (a *App) buildHandler() http.Handler {
 			web.WithRenderer(a.renderer),
 		)
 		if err := h(c); err != nil {
-			a.logger.Error("request failed",
+			attrs := []any{
 				"error", err,
 				"request_id", c.RequestID(),
 				"method", r.Method,
 				"path", r.URL.Path,
-			)
+			}
+			if traceID := observability.TraceID(c.Context()); traceID != "" {
+				attrs = append(attrs, "trace_id", traceID)
+			}
+			a.logger.Error("request failed", attrs...)
 		}
 	})
 }
@@ -447,6 +537,10 @@ func (a *App) shutdown(ctx context.Context) error {
 	srv := a.server
 	booted := append([]*module.Module{}, a.booted...)
 	a.booted = nil
+	bgCancel := a.bgCancel
+	bgDone := a.bgDone
+	a.bgCancel = nil
+	a.bgDone = nil
 	a.mu.Unlock()
 
 	var errs []error
@@ -454,6 +548,16 @@ func (a *App) shutdown(ctx context.Context) error {
 		if err := srv.Shutdown(ctx); err != nil {
 			_ = srv.Close()
 			errs = append(errs, fmt.Errorf("http server shutdown: %w", err))
+		}
+	}
+	if bgCancel != nil {
+		bgCancel()
+	}
+	if bgDone != nil {
+		select {
+		case <-bgDone:
+		case <-ctx.Done():
+			errs = append(errs, fmt.Errorf("background shutdown: %w", ctx.Err()))
 		}
 	}
 
@@ -500,10 +604,37 @@ func (a *App) RunHTTP(ctx context.Context, addr string) error {
 		errCh <- srv.ListenAndServe()
 	}()
 
+	a.mu.Lock()
+	bgEntries := append([]backgroundEntry(nil), a.backgrounds...)
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	bgDone := make(chan struct{})
+	a.bgCancel = bgCancel
+	a.bgDone = bgDone
+	a.mu.Unlock()
+
+	bgErrCh := make(chan error, 1)
+	var bgWG sync.WaitGroup
+	for _, bg := range bgEntries {
+		bgWG.Add(1)
+		go func(bg backgroundEntry) {
+			defer bgWG.Done()
+			if err := bg.run(bgCtx); err != nil && bgCtx.Err() == nil {
+				select {
+				case bgErrCh <- fmt.Errorf("background %q: %w", bg.name, err):
+				default:
+				}
+			}
+		}(bg)
+	}
+	go func() {
+		bgWG.Wait()
+		close(bgDone)
+	}()
+
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer shutdownCancel()
 		shutdownErr := a.Shutdown(shutdownCtx)
 		serveErr := <-errCh
 		if shutdownErr != nil {
@@ -514,13 +645,24 @@ func (a *App) RunHTTP(ctx context.Context, addr string) error {
 		}
 		return nil
 
+	case bgErr := <-bgErrCh:
+		a.lm.Fail(bgErr)
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer shutdownCancel()
+		_ = a.Shutdown(shutdownCtx)
+		<-errCh
+		return bgErr
+
 	case err := <-errCh:
 		if errors.Is(err, http.ErrServerClosed) {
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer shutdownCancel()
+			_ = a.Shutdown(shutdownCtx)
 			return nil
 		}
 		a.lm.Fail(err)
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer shutdownCancel()
 		_ = a.Shutdown(shutdownCtx)
 		return err
 	}

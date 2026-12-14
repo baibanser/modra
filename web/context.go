@@ -64,6 +64,14 @@ func NewContext(w http.ResponseWriter, r *http.Request, opts ...ContextOption) *
 // Context returns the standard request context.
 func (c *Context) Context() context.Context { return c.r.Context() }
 
+// SetContext replaces the request context. Middleware use it to attach
+// request-scoped data such as trace spans before calling the next handler.
+func (c *Context) SetContext(ctx context.Context) {
+	if ctx != nil && c.r != nil {
+		c.r = c.r.WithContext(ctx)
+	}
+}
+
 // Request returns the underlying HTTP request.
 func (c *Context) Request() *http.Request { return c.r }
 

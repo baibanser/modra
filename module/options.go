@@ -6,6 +6,7 @@ import (
 
 	"github.com/modra-framework/modra/console"
 	"github.com/modra-framework/modra/database/migration"
+	"github.com/modra-framework/modra/event"
 	"github.com/modra-framework/modra/routing"
 	"github.com/modra-framework/modra/web"
 )
@@ -58,6 +59,12 @@ func Migrations(src ...migration.Source) Option {
 // Commands registers console commands owned by the module.
 func Commands(cmds ...console.Command) Option {
 	return func(m *Module) { m.commands = append(m.commands, cmds...) }
+}
+
+// Listeners registers event listeners owned by the module. Listener names must
+// be globally unique once the App registers them on its event bus.
+func Listeners(ls ...event.Listener) Option {
+	return func(m *Module) { m.listeners = append(m.listeners, ls...) }
 }
 
 // Boot sets the module boot hook.

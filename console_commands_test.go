@@ -12,11 +12,14 @@ import (
 
 	"github.com/modra-framework/modra"
 	"github.com/modra-framework/modra/database/migration"
+	"github.com/modra-framework/modra/event"
 	"github.com/modra-framework/modra/module"
 	"github.com/modra-framework/modra/routing"
 	"github.com/modra-framework/modra/testkit"
 	"github.com/modra-framework/modra/web"
 )
+
+type cliEvent struct{ ID int64 }
 
 type cliAdminConfig struct {
 	PageSize int    `json:"page_size" validate:"required" modra:"default=20"`
@@ -44,6 +47,7 @@ func cliModules() (*module.Module, *module.Module) {
 		module.Config(&cliAdminConfig{}),
 		module.Middleware(cliMiddleware),
 		module.Commands(testConsoleCommand("admin:sync")),
+		module.Listeners(event.On("admin:notify", func(context.Context, cliEvent) error { return nil })),
 		module.Migrations(migration.Source{
 			Module: "admin",
 			Migrations: []migration.Migration{
@@ -86,6 +90,7 @@ func TestCLIModuleList(t *testing.T) {
 		Routes     int      `json:"routes"`
 		Migrations int      `json:"migrations"`
 		Commands   []string `json:"commands"`
+		Listeners  []string `json:"listeners"`
 	}
 	if err := json.Unmarshal(buf.Bytes(), &entries); err != nil {
 		t.Fatalf("decode module:list: %v\n%s", err, buf.String())
@@ -95,7 +100,8 @@ func TestCLIModuleList(t *testing.T) {
 	}
 	admin := entries[0]
 	if admin.Prefix != "/admin" || !admin.Exposed || len(admin.DependsOn) != 1 || admin.DependsOn[0] != "web" ||
-		admin.Routes != 2 || admin.Migrations != 2 || len(admin.Commands) != 1 || admin.Commands[0] != "admin:sync" {
+		admin.Routes != 2 || admin.Migrations != 2 || len(admin.Commands) != 1 || admin.Commands[0] != "admin:sync" ||
+		len(admin.Listeners) != 1 || admin.Listeners[0] != "admin:notify" {
 		t.Fatalf("admin entry = %#v", admin)
 	}
 	webEntry := entries[1]
@@ -108,10 +114,10 @@ func TestCLIModuleList(t *testing.T) {
 		t.Fatalf("module:list: %v", err)
 	}
 	text := buf.String()
-	if !strings.Contains(text, "NAME\tPREFIX\tEXPOSED\tROUTES\tMIGRATIONS\tCOMMANDS\tDEPENDSON") {
+	if !strings.Contains(text, "NAME\tPREFIX\tEXPOSED\tROUTES\tMIGRATIONS\tCOMMANDS\tLISTENERS\tDEPENDSON") {
 		t.Fatalf("module:list header = %q", text)
 	}
-	if !strings.Contains(text, "admin\t/admin\ttrue\t2\t2\tadmin:sync\tweb") {
+	if !strings.Contains(text, "admin\t/admin\ttrue\t2\t2\tadmin:sync\tadmin:notify\tweb") {
 		t.Fatalf("module:list row = %q", text)
 	}
 }

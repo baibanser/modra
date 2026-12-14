@@ -27,6 +27,11 @@ commands and public API symbols.
    `AGENTS.md` and `modra.api.json` are tracked contract files.
 8. Library code must not call `os.Exit`; return errors and let `main` decide the
    exit code.
+9. Background workers, schedulers, and relays must honor context cancellation;
+   `RunHTTP` starts `modra.Background` components and stops them before module
+   shutdown and database close.
+10. Do not use global OpenTelemetry providers; pass an explicit
+    `*observability.Telemetry` to App, queue workers, scheduler, and DB config.
 
 ## Contract checks
 
@@ -51,7 +56,7 @@ The managed block below is generated from the framework version and public
 package allowlist. Do not edit it by hand.
 
 <!-- modra:contract:begin -->
-Framework: v0.5c
+Framework: v0.6.0
 Public packages:
 - github.com/modra-framework/modra
 - github.com/modra-framework/modra/auth
@@ -62,9 +67,15 @@ Public packages:
 - github.com/modra-framework/modra/database/migration
 - github.com/modra-framework/modra/database/raw
 - github.com/modra-framework/modra/database/schema
+- github.com/modra-framework/modra/event
 - github.com/modra-framework/modra/module
+- github.com/modra-framework/modra/observability
 - github.com/modra-framework/modra/orm
+- github.com/modra-framework/modra/queue
+- github.com/modra-framework/modra/queue/outbox
+- github.com/modra-framework/modra/queue/postgres
 - github.com/modra-framework/modra/routing
+- github.com/modra-framework/modra/scheduler
 - github.com/modra-framework/modra/session
 - github.com/modra-framework/modra/storage
 - github.com/modra-framework/modra/testkit

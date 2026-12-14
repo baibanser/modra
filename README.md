@@ -4,11 +4,11 @@ Modern Go application framework with a ThinkPHP 5.1-style developer experience, 
 
 ## Status
 
-`v0.5c` — CLI & Manifest (contract closeout). `console`, module commands, `App.RunConsole`, route introspection, `modra.api.json` generation (modules/routes/config/migrations/commands plus AST-scanned public API), `module:list` / `route:list` / `api:dump` / `check` (`modules`/`packages`/`api`/`agents`), `ai:context`, and root `AGENTS.md` contract checks are implemented. P0 APIs remain frozen; provisional packages remain provisional until a later freeze audit.
+`v0.6.0` — Production Beta. Typed events and module listeners, PostgreSQL job queue with worker reliability semantics, transactional outbox relay, cron/interval scheduler, explicit OpenTelemetry tracing/metrics/propagation, and App background supervision are implemented on top of v0.5c. P0 APIs remain frozen; new v0.6 packages are provisional until a later freeze audit.
 
 Implemented:
 
-- `modra`: App lifecycle (`New` / `Configure` / `Boot` / `RunHTTP` / `RunConsole` / `Shutdown`), `Handler`, state, `Config`, global middleware, validator/renderer injection, registered DB lifecycle (`DB` option, `App.DB`, `App.NamedDB`), and console output (`ConsoleOutput`).
+- `modra`: App lifecycle (`New` / `Configure` / `Boot` / `RunHTTP` / `RunConsole` / `Shutdown`), `Handler`, state, `Config`, global middleware, validator/renderer injection, registered DB lifecycle (`DB` option, `App.DB`, `App.NamedDB`), console output, `EventBus`, `Telemetry`, and supervised `Background` components.
 - `module`: application modules with prefix, dependencies, middleware, migrations, commands, config targets, boot/shutdown.
 - `web`: `Context` (including request-scoped `SetValue`/`Value`), JSON/HTML/Redirect/NoContent, strict `BindJSON`, `Validate`, cookies, session access, unified errors, request ID, recovery, `ErrNoRows` → 404.
 - `routing`: methods, groups, params, wildcards, `Where`, 404/405, route names, conflict detection, and read-only route snapshots (`Routes` / `RouteInfo`).
@@ -24,11 +24,17 @@ Implemented:
 - `cache`: JSON values with TTL, thread-safe `Memory` store, `Namespace`/`WithPrefix`, `Remember`.
 - `storage`: `Disk` interface and `Local` disk (path confinement via `os.Root`, atomic writes, public URLs).
 - `auth`: bcrypt password hashing, `User`/`Guard`, `SessionGuard`/`TokenGuard`, `Require` middleware, `Policy`/`Gate`/`RBAC`.
+- `event`: typed synchronous event bus (`On`/`Listen`/`Dispatch`), unique listener names, module `Listeners`, trace propagation.
+- `observability`: explicit OpenTelemetry `Telemetry` (tracer/meter providers, no global providers), HTTP middleware, pgx `QueryTracer`, W3C trace context inject/extract.
+- `queue`: job envelope/options, driver interface, worker with concurrency, timeout, retry/backoff, dead-letter, graceful release, idempotency and tracing.
+- `queue/postgres`: PostgreSQL driver using `FOR UPDATE SKIP LOCKED`, leases, retries, dead-letter queries and migrations.
+- `queue/outbox`: transactional outbox writes, SKIP LOCKED relay, retries, cleanup and migrations.
+- `scheduler`: 5-field cron parser/`Next`, single-process scheduler with interval/cron tasks, single-flight overlap guard, task timeout, graceful stop and telemetry.
 - `console`: stdlib command definitions (`Command`/`Argument`/`Option`/`Invocation`/`Run`), parsing, validation and help; `App.RunConsole` dispatches built-in and module commands without calling `os.Exit`.
 - `internal/manifest` + `internal/contract` + `modra.api.json`: deterministic `modra.modules/v1` manifest, strict decode, package-boundary/Example/API-rule checks, `ai:context`, and `AGENTS.md` managed-block verification; enforced by `TestManifestSnapshot` and `TestRepositoryContract` in CI.
 - `testkit`: isolated test Apps, schema-per-test DBs, App options.
 
-Not yet: Redis/PostgreSQL cache drivers, S3/COS storage, OAuth2/OIDC and password-reset flows; BelongsToMany/polymorphic relations, schema alter/drift/index builder, migration `fresh`/generator, import-boundary analyzer, universal `cmd/modra` binary, and event/queue features (v0.6+).
+Not yet: Redis/NATS queue drivers, distributed scheduler leader election, OTLP exporter bundling, health endpoints, Redis/PostgreSQL cache drivers, S3/COS storage, OAuth2/OIDC and password-reset flows; BelongsToMany/polymorphic relations, schema alter/drift/index builder, migration `fresh`/generator, universal `cmd/modra` binary, and `.agents/skills` (later milestones).
 
 ## Quick start
 
@@ -134,6 +140,7 @@ Architecture notes and planning documents are intentionally kept outside this re
 - `examples/blog` — PostgreSQL CRUD with the ORM.
 - `examples/web` — login, form validation, session, CSRF, templates.
 - `examples/cli` — console commands, route/module listing and manifest dump without a database.
+- `examples/jobs` — PostgreSQL-backed event listener, outbox enqueue/relay, queue worker, and scheduler commands.
 - `AGENTS.md` — agent rules plus a generated contract block (`check agents` verifies it).
 
 ## License

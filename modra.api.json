@@ -1,6 +1,6 @@
 {
   "schema": "modra.modules/v1",
-  "framework": "v0.5c",
+  "framework": "v0.6.0",
   "modules": [],
   "api": {
     "packages": [
@@ -35,6 +35,12 @@
             "name": "App.DB",
             "kind": "method",
             "signature": "func (a *App) DB() *database.DB",
+            "stability": "frozen"
+          },
+          {
+            "name": "App.EventBus",
+            "kind": "method",
+            "signature": "func (a *App) EventBus() *event.Bus",
             "stability": "frozen"
           },
           {
@@ -92,6 +98,18 @@
             "stability": "frozen"
           },
           {
+            "name": "App.Telemetry",
+            "kind": "method",
+            "signature": "func (a *App) Telemetry() *observability.Telemetry",
+            "stability": "frozen"
+          },
+          {
+            "name": "Background",
+            "kind": "func",
+            "signature": "func Background(name string, run func(context.Context) error) Option",
+            "stability": "frozen"
+          },
+          {
             "name": "Config",
             "kind": "func",
             "signature": "func Config(v *config.View) Option",
@@ -122,6 +140,12 @@
           {
             "name": "ErrUnknownDB",
             "kind": "var",
+            "stability": "frozen"
+          },
+          {
+            "name": "EventBus",
+            "kind": "func",
+            "signature": "func EventBus(bus *event.Bus) Option",
             "stability": "frozen"
           },
           {
@@ -199,6 +223,12 @@
           {
             "name": "StateStopping",
             "kind": "const",
+            "stability": "frozen"
+          },
+          {
+            "name": "Telemetry",
+            "kind": "func",
+            "signature": "func Telemetry(t *observability.Telemetry) Option",
             "stability": "frozen"
           },
           {
@@ -1377,6 +1407,89 @@
         ]
       },
       {
+        "path": "github.com/modra-framework/modra/event",
+        "symbols": [
+          {
+            "name": "Bus",
+            "kind": "type",
+            "signature": "type Bus struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Bus.Listen",
+            "kind": "method",
+            "signature": "func (b *Bus) Listen(listeners ...Listener) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Bus.Names",
+            "kind": "method",
+            "signature": "func (b *Bus) Names() []string",
+            "stability": "provisional"
+          },
+          {
+            "name": "Dispatch",
+            "kind": "func",
+            "signature": "func Dispatch[T any](ctx context.Context, b *Bus, ev T) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "EventName",
+            "kind": "func",
+            "signature": "func EventName(ev any) string",
+            "stability": "provisional"
+          },
+          {
+            "name": "Listener",
+            "kind": "type",
+            "signature": "type Listener struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Listener.EventType",
+            "kind": "method",
+            "signature": "func (l Listener) EventType() reflect.Type",
+            "stability": "provisional"
+          },
+          {
+            "name": "Listener.Name",
+            "kind": "method",
+            "signature": "func (l Listener) Name() string",
+            "stability": "provisional"
+          },
+          {
+            "name": "Listener.Validate",
+            "kind": "method",
+            "signature": "func (l Listener) Validate() error",
+            "stability": "provisional"
+          },
+          {
+            "name": "NewBus",
+            "kind": "func",
+            "signature": "func NewBus(opts ...Option) *Bus",
+            "stability": "provisional"
+          },
+          {
+            "name": "On",
+            "kind": "func",
+            "signature": "func On[T any](name string, fn func(context.Context, T) error) Listener",
+            "stability": "provisional"
+          },
+          {
+            "name": "Option",
+            "kind": "type",
+            "signature": "type Option func(*Bus)",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithTelemetry",
+            "kind": "func",
+            "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
+            "stability": "provisional"
+          }
+        ]
+      },
+      {
         "path": "github.com/modra-framework/modra/module",
         "symbols": [
           {
@@ -1407,6 +1520,12 @@
             "name": "Expose",
             "kind": "func",
             "signature": "func Expose(v bool) Option",
+            "stability": "frozen"
+          },
+          {
+            "name": "Listeners",
+            "kind": "func",
+            "signature": "func Listeners(ls ...event.Listener) Option",
             "stability": "frozen"
           },
           {
@@ -1455,6 +1574,12 @@
             "name": "Module.Exposed",
             "kind": "method",
             "signature": "func (m *Module) Exposed() bool",
+            "stability": "frozen"
+          },
+          {
+            "name": "Module.Listeners",
+            "kind": "method",
+            "signature": "func (m *Module) Listeners() []event.Listener",
             "stability": "frozen"
           },
           {
@@ -1522,6 +1647,89 @@
             "kind": "func",
             "signature": "func Shutdown(fn func(context.Context) error) Option",
             "stability": "frozen"
+          }
+        ]
+      },
+      {
+        "path": "github.com/modra-framework/modra/observability",
+        "symbols": [
+          {
+            "name": "New",
+            "kind": "func",
+            "signature": "func New(opts ...Option) *Telemetry",
+            "stability": "provisional"
+          },
+          {
+            "name": "Option",
+            "kind": "type",
+            "signature": "type Option func(*Telemetry)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry",
+            "kind": "type",
+            "signature": "type Telemetry struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry.Extract",
+            "kind": "method",
+            "signature": "func (t *Telemetry) Extract(ctx context.Context, headers map[string]string) context.Context",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry.HTTPMiddleware",
+            "kind": "method",
+            "signature": "func (t *Telemetry) HTTPMiddleware() web.Middleware",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry.Inject",
+            "kind": "method",
+            "signature": "func (t *Telemetry) Inject(ctx context.Context) map[string]string",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry.Meter",
+            "kind": "method",
+            "signature": "func (t *Telemetry) Meter(name string) metric.Meter",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry.PGXTracer",
+            "kind": "method",
+            "signature": "func (t *Telemetry) PGXTracer() pgx.QueryTracer",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry.TraceID",
+            "kind": "method",
+            "signature": "func (t *Telemetry) TraceID(ctx context.Context) string",
+            "stability": "provisional"
+          },
+          {
+            "name": "Telemetry.Tracer",
+            "kind": "method",
+            "signature": "func (t *Telemetry) Tracer(name string) trace.Tracer",
+            "stability": "provisional"
+          },
+          {
+            "name": "TraceID",
+            "kind": "func",
+            "signature": "func TraceID(ctx context.Context) string",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithMeterProvider",
+            "kind": "func",
+            "signature": "func WithMeterProvider(mp metric.MeterProvider) Option",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithTracerProvider",
+            "kind": "func",
+            "signature": "func WithTracerProvider(tp trace.TracerProvider) Option",
+            "stability": "provisional"
           }
         ]
       },
@@ -1869,6 +2077,379 @@
         ]
       },
       {
+        "path": "github.com/modra-framework/modra/queue",
+        "symbols": [
+          {
+            "name": "DefaultLease",
+            "kind": "const",
+            "stability": "provisional"
+          },
+          {
+            "name": "DefaultMaxAttempts",
+            "kind": "const",
+            "stability": "provisional"
+          },
+          {
+            "name": "DefaultPoll",
+            "kind": "const",
+            "stability": "provisional"
+          },
+          {
+            "name": "DefaultQueue",
+            "kind": "const",
+            "stability": "provisional"
+          },
+          {
+            "name": "DefaultRetryDelay",
+            "kind": "func",
+            "signature": "func DefaultRetryDelay(attempt int) time.Duration",
+            "stability": "provisional"
+          },
+          {
+            "name": "DefaultTimeout",
+            "kind": "const",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver",
+            "kind": "interface",
+            "signature": "type Driver interface",
+            "stability": "provisional"
+          },
+          {
+            "name": "EnqueueOption",
+            "kind": "type",
+            "signature": "type EnqueueOption func(*EnqueueOptions)",
+            "stability": "provisional"
+          },
+          {
+            "name": "EnqueueOptions",
+            "kind": "type",
+            "signature": "type EnqueueOptions struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "ErrInvalidJob",
+            "kind": "var",
+            "stability": "provisional"
+          },
+          {
+            "name": "ErrNilDriver",
+            "kind": "var",
+            "stability": "provisional"
+          },
+          {
+            "name": "ErrNoJob",
+            "kind": "var",
+            "stability": "provisional"
+          },
+          {
+            "name": "ErrUnknownHandler",
+            "kind": "type",
+            "signature": "type ErrUnknownHandler string",
+            "stability": "provisional"
+          },
+          {
+            "name": "ErrUnknownHandler.Error",
+            "kind": "method",
+            "signature": "func (e ErrUnknownHandler) Error() string",
+            "stability": "provisional"
+          },
+          {
+            "name": "Handler",
+            "kind": "type",
+            "signature": "type Handler func(ctx context.Context, job *Job) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Job",
+            "kind": "type",
+            "signature": "type Job struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "New",
+            "kind": "func",
+            "signature": "func New(driver Driver, opts ...Option) *Queue",
+            "stability": "provisional"
+          },
+          {
+            "name": "NewEnqueueOptions",
+            "kind": "func",
+            "signature": "func NewEnqueueOptions(opts ...EnqueueOption) EnqueueOptions",
+            "stability": "provisional"
+          },
+          {
+            "name": "NewWorker",
+            "kind": "func",
+            "signature": "func NewWorker(q *Queue, opts ...WorkerOption) *Worker",
+            "stability": "provisional"
+          },
+          {
+            "name": "Option",
+            "kind": "type",
+            "signature": "type Option func(*Queue)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Queue",
+            "kind": "type",
+            "signature": "type Queue struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Queue.Driver",
+            "kind": "method",
+            "signature": "func (q *Queue) Driver() Driver",
+            "stability": "provisional"
+          },
+          {
+            "name": "Queue.Enqueue",
+            "kind": "method",
+            "signature": "func (q *Queue) Enqueue(ctx context.Context, name string, payload []byte, opts ...EnqueueOption) (string, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithConcurrency",
+            "kind": "func",
+            "signature": "func WithConcurrency(n int) WorkerOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithDelay",
+            "kind": "func",
+            "signature": "func WithDelay(delay time.Duration) EnqueueOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithHeaders",
+            "kind": "func",
+            "signature": "func WithHeaders(headers map[string]string) EnqueueOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithIdempotencyKey",
+            "kind": "func",
+            "signature": "func WithIdempotencyKey(key string) EnqueueOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithLease",
+            "kind": "func",
+            "signature": "func WithLease(d time.Duration) WorkerOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithMaxAttempts",
+            "kind": "func",
+            "signature": "func WithMaxAttempts(attempts int) EnqueueOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithPollInterval",
+            "kind": "func",
+            "signature": "func WithPollInterval(d time.Duration) WorkerOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithQueue",
+            "kind": "func",
+            "signature": "func WithQueue(name string) EnqueueOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithQueues",
+            "kind": "func",
+            "signature": "func WithQueues(names ...string) WorkerOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithRetryDelay",
+            "kind": "func",
+            "signature": "func WithRetryDelay(fn func(attempt int) time.Duration) WorkerOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithTelemetry",
+            "kind": "func",
+            "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithTimeout",
+            "kind": "func",
+            "signature": "func WithTimeout(timeout time.Duration) EnqueueOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithWorkerTelemetry",
+            "kind": "func",
+            "signature": "func WithWorkerTelemetry(telemetry *observability.Telemetry) WorkerOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "Worker",
+            "kind": "type",
+            "signature": "type Worker struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Worker.Handle",
+            "kind": "method",
+            "signature": "func (w *Worker) Handle(name string, h Handler) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Worker.Run",
+            "kind": "method",
+            "signature": "func (w *Worker) Run(ctx context.Context) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Worker.RunOnce",
+            "kind": "method",
+            "signature": "func (w *Worker) RunOnce(ctx context.Context) (int, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "WorkerOption",
+            "kind": "type",
+            "signature": "type WorkerOption func(*Worker)",
+            "stability": "provisional"
+          }
+        ]
+      },
+      {
+        "path": "github.com/modra-framework/modra/queue/outbox",
+        "symbols": [
+          {
+            "name": "Migrations",
+            "kind": "func",
+            "signature": "func Migrations() []migration.Migration",
+            "stability": "provisional"
+          },
+          {
+            "name": "New",
+            "kind": "func",
+            "signature": "func New(db *database.DB, q *queue.Queue, opts ...Option) *Outbox",
+            "stability": "provisional"
+          },
+          {
+            "name": "Option",
+            "kind": "type",
+            "signature": "type Option func(*Outbox)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Outbox",
+            "kind": "type",
+            "signature": "type Outbox struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Outbox.Cleanup",
+            "kind": "method",
+            "signature": "func (o *Outbox) Cleanup(ctx context.Context, before time.Time) (int64, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Outbox.EnqueueTx",
+            "kind": "method",
+            "signature": "func (o *Outbox) EnqueueTx(ctx context.Context, tx *database.Tx, name string, payload []byte, opts ...queue.EnqueueOption) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Outbox.RelayOnce",
+            "kind": "method",
+            "signature": "func (o *Outbox) RelayOnce(ctx context.Context, limit int) (int, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Outbox.Run",
+            "kind": "method",
+            "signature": "func (o *Outbox) Run(ctx context.Context) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithInterval",
+            "kind": "func",
+            "signature": "func WithInterval(interval time.Duration) Option",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithTelemetry",
+            "kind": "func",
+            "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
+            "stability": "provisional"
+          }
+        ]
+      },
+      {
+        "path": "github.com/modra-framework/modra/queue/postgres",
+        "symbols": [
+          {
+            "name": "Driver",
+            "kind": "type",
+            "signature": "type Driver struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver.Ack",
+            "kind": "method",
+            "signature": "func (d *Driver) Ack(ctx context.Context, job *queue.Job) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver.DeadLetter",
+            "kind": "method",
+            "signature": "func (d *Driver) DeadLetter(ctx context.Context, job *queue.Job, lastError string) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver.DeadLetters",
+            "kind": "method",
+            "signature": "func (d *Driver) DeadLetters(ctx context.Context, queueName string, limit int) ([]queue.Job, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver.Enqueue",
+            "kind": "method",
+            "signature": "func (d *Driver) Enqueue(ctx context.Context, job *queue.Job) (string, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver.Release",
+            "kind": "method",
+            "signature": "func (d *Driver) Release(ctx context.Context, job *queue.Job) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver.Reserve",
+            "kind": "method",
+            "signature": "func (d *Driver) Reserve(ctx context.Context, queues []string, lease time.Duration, workerID string) (*queue.Job, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Driver.Retry",
+            "kind": "method",
+            "signature": "func (d *Driver) Retry(ctx context.Context, job *queue.Job, availableAt time.Time, lastError string) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Migrations",
+            "kind": "func",
+            "signature": "func Migrations() []migration.Migration",
+            "stability": "provisional"
+          },
+          {
+            "name": "New",
+            "kind": "func",
+            "signature": "func New(db *database.DB) *Driver",
+            "stability": "provisional"
+          }
+        ]
+      },
+      {
         "path": "github.com/modra-framework/modra/routing",
         "symbols": [
           {
@@ -2074,6 +2655,77 @@
             "kind": "method",
             "signature": "func (r *Router) Scope(prefix, namePrefix string, mws ...web.Middleware) *Router",
             "stability": "frozen"
+          }
+        ]
+      },
+      {
+        "path": "github.com/modra-framework/modra/scheduler",
+        "symbols": [
+          {
+            "name": "New",
+            "kind": "func",
+            "signature": "func New(opts ...Option) *Scheduler",
+            "stability": "provisional"
+          },
+          {
+            "name": "Next",
+            "kind": "func",
+            "signature": "func Next(spec string, from time.Time) (time.Time, error)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Option",
+            "kind": "type",
+            "signature": "type Option func(*Scheduler)",
+            "stability": "provisional"
+          },
+          {
+            "name": "Scheduler",
+            "kind": "type",
+            "signature": "type Scheduler struct",
+            "stability": "provisional"
+          },
+          {
+            "name": "Scheduler.Add",
+            "kind": "method",
+            "signature": "func (s *Scheduler) Add(name, spec string, handler func(context.Context) error) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Scheduler.Every",
+            "kind": "method",
+            "signature": "func (s *Scheduler) Every(name string, interval time.Duration, handler func(context.Context) error) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "Scheduler.Run",
+            "kind": "method",
+            "signature": "func (s *Scheduler) Run(ctx context.Context) error",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithLocation",
+            "kind": "func",
+            "signature": "func WithLocation(loc *time.Location) Option",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithLogger",
+            "kind": "func",
+            "signature": "func WithLogger(logger *slog.Logger) Option",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithTaskTimeout",
+            "kind": "func",
+            "signature": "func WithTaskTimeout(timeout time.Duration) Option",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithTelemetry",
+            "kind": "func",
+            "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
+            "stability": "provisional"
           }
         ]
       },
@@ -2502,6 +3154,12 @@
             "name": "Context.Session",
             "kind": "method",
             "signature": "func (c *Context) Session() Session",
+            "stability": "frozen"
+          },
+          {
+            "name": "Context.SetContext",
+            "kind": "method",
+            "signature": "func (c *Context) SetContext(ctx context.Context)",
             "stability": "frozen"
           },
           {

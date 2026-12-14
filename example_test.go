@@ -8,5 +8,5 @@ import (
 
 func ExampleVersion() {
 	fmt.Println(modra.Version)
-	// Output: v0.5c
+	// Output: v0.6.0
 }

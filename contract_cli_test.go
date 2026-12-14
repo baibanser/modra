@@ -101,7 +101,8 @@ func TestCLIAIContext(t *testing.T) {
 				Name   string `json:"name"`
 				Status string `json:"status"`
 			} `json:"migrations"`
-			Commands []string `json:"commands"`
+			Commands  []string `json:"commands"`
+			Listeners []string `json:"listeners"`
 		} `json:"modules"`
 	}
 	raw := append([]byte(nil), buf.Bytes()...)
@@ -132,6 +133,9 @@ func TestCLIAIContext(t *testing.T) {
 	}
 	if len(admin.Commands) != 1 || admin.Commands[0] != "admin:sync" {
 		t.Fatalf("admin commands = %#v", admin.Commands)
+	}
+	if len(admin.Listeners) != 1 || admin.Listeners[0] != "admin:notify" {
+		t.Fatalf("admin listeners = %#v", admin.Listeners)
 	}
 	if web := got.Modules[1]; web.Name != "web" || len(web.Migrations) != 0 || len(web.Routes) != 1 {
 		t.Fatalf("web = %#v", web)
@@ -197,7 +201,7 @@ func TestCLICheckAPIRejectsInvalidStoredManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknown := strings.Replace(string(data), `"framework": "v0.5c",`, `"framework": "v0.5c", "extra": true,`, 1)
+	unknown := strings.Replace(string(data), `"framework": "`+modra.Version+`",`, `"framework": "`+modra.Version+`", "extra": true,`, 1)
 	if err := os.WriteFile(outPath, []byte(unknown), 0o644); err != nil {
 		t.Fatal(err)
 	}

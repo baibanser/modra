@@ -26,6 +26,7 @@ type moduleListEntry struct {
 	Routes     int      `json:"routes"`
 	Migrations int      `json:"migrations"`
 	Commands   []string `json:"commands"`
+	Listeners  []string `json:"listeners"`
 }
 
 type routeListEntry struct {
@@ -52,6 +53,7 @@ type aiModule struct {
 	Config     map[string]manifest.ConfigField `json:"config,omitempty"`
 	Migrations []aiMigration                   `json:"migrations"`
 	Commands   []string                        `json:"commands,omitempty"`
+	Listeners  []string                        `json:"listeners,omitempty"`
 }
 
 type aiRoute struct {
@@ -177,6 +179,11 @@ func (a *App) runModuleList(_ context.Context, inv *console.Invocation) error {
 			commands = append(commands, cmd.Name)
 		}
 		sort.Strings(commands)
+		listeners := make([]string, 0, len(m.Listeners()))
+		for _, listener := range m.Listeners() {
+			listeners = append(listeners, listener.Name())
+		}
+		sort.Strings(listeners)
 		migrations := 0
 		for _, src := range m.MigrationSources() {
 			migrations += len(src.Migrations)
@@ -189,6 +196,7 @@ func (a *App) runModuleList(_ context.Context, inv *console.Invocation) error {
 			Routes:     routeCounts[m.Name()],
 			Migrations: migrations,
 			Commands:   commands,
+			Listeners:  listeners,
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
@@ -196,13 +204,13 @@ func (a *App) runModuleList(_ context.Context, inv *console.Invocation) error {
 	if inv.Bool("json") {
 		return writeJSON(inv.Out(), entries)
 	}
-	if _, err := fmt.Fprintln(inv.Out(), "NAME\tPREFIX\tEXPOSED\tROUTES\tMIGRATIONS\tCOMMANDS\tDEPENDSON"); err != nil {
+	if _, err := fmt.Fprintln(inv.Out(), "NAME\tPREFIX\tEXPOSED\tROUTES\tMIGRATIONS\tCOMMANDS\tLISTENERS\tDEPENDSON"); err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		if _, err := fmt.Fprintf(inv.Out(), "%s\t%s\t%t\t%d\t%d\t%s\t%s\n",
+		if _, err := fmt.Fprintf(inv.Out(), "%s\t%s\t%t\t%d\t%d\t%s\t%s\t%s\n",
 			entry.Name, entry.Prefix, entry.Exposed, entry.Routes, entry.Migrations,
-			strings.Join(entry.Commands, ","), strings.Join(entry.DependsOn, ",")); err != nil {
+			strings.Join(entry.Commands, ","), strings.Join(entry.Listeners, ","), strings.Join(entry.DependsOn, ",")); err != nil {
 			return err
 		}
 	}
@@ -490,6 +498,7 @@ func (a *App) runAIContext(ctx context.Context, inv *console.Invocation) error {
 			Routes:     make([]aiRoute, 0, len(mm.Routes)),
 			Migrations: make([]aiMigration, 0, len(mm.Migrations)),
 			Commands:   nonNilStrings(mm.Commands),
+			Listeners:  nonNilStrings(mm.Listeners),
 		}
 		if len(mm.Config) > 0 {
 			item.Config = mm.Config

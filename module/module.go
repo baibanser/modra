@@ -8,6 +8,7 @@ import (
 
 	"github.com/modra-framework/modra/console"
 	"github.com/modra-framework/modra/database/migration"
+	"github.com/modra-framework/modra/event"
 	"github.com/modra-framework/modra/routing"
 	"github.com/modra-framework/modra/web"
 )
@@ -33,6 +34,7 @@ type Module struct {
 	routes     func(*routing.Router)
 	migrations []migration.Source
 	commands   []console.Command
+	listeners  []event.Listener
 	boot       func(context.Context) error
 	shutdown   func(context.Context) error
 
@@ -94,6 +96,16 @@ func (m *Module) validate() error {
 		}
 		seenCommands[cmd.Name] = true
 	}
+	seenListeners := make(map[string]bool, len(m.listeners))
+	for _, listener := range m.listeners {
+		if err := listener.Validate(); err != nil {
+			return fmt.Errorf("module %q listener: %w", m.name, err)
+		}
+		if seenListeners[listener.Name()] {
+			return fmt.Errorf("module %q has duplicate listener %q", m.name, listener.Name())
+		}
+		seenListeners[listener.Name()] = true
+	}
 	return nil
 }
 
@@ -124,6 +136,13 @@ func (m *Module) ConfigTarget() any { return m.configTarget }
 func (m *Module) Commands() []console.Command {
 	out := make([]console.Command, len(m.commands))
 	copy(out, m.commands)
+	return out
+}
+
+// Listeners returns a copy of the module's event listeners.
+func (m *Module) Listeners() []event.Listener {
+	out := make([]event.Listener, len(m.listeners))
+	copy(out, m.listeners)
 	return out
 }
 
