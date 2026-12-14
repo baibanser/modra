@@ -1,0 +1,8 @@
+{{define "content"}}
+<h1>Dashboard</h1>
+<p>Signed in as {{.User}}</p>
+<form method="post" action="/logout">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <button type="submit">Sign out</button>
+</form>
+{{end}}

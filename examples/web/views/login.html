@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Sign in</h1>
+{{template "partials/flash" .Error}}
+<form method="post" action="/login">
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <p>
+        <label>Email
+            <input type="email" name="email" value="{{.Email}}" autocomplete="username">
+        </label>
+    </p>
+    {{with .Fields}}{{with index . "email"}}<p class="error">{{index . 0}}</p>{{end}}{{end}}
+    <p>
+        <label>Password
+            <input type="password" name="password" autocomplete="current-password">
+        </label>
+    </p>
+    {{with .Fields}}{{with index . "password"}}<p class="error">{{index . 0}}</p>{{end}}{{end}}
+    <button type="submit">Sign in</button>
+</form>
+{{end}}

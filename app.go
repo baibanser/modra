@@ -1,0 +1,445 @@
+package modra
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modra-framework/modra/config"
+	"github.com/modra-framework/modra/internal/lifecycle"
+	"github.com/modra-framework/modra/module"
+	"github.com/modra-framework/modra/routing"
+	"github.com/modra-framework/modra/web"
+)
+
+// App is an isolated Modra application instance.
+type App struct {
+	modules    []*module.Module
+	logger     *slog.Logger
+	router     *routing.Router
+	cfg        *config.View
+	lm         *lifecycle.Machine
+	middleware []web.Middleware
+	validator  web.Validator
+	renderer   web.Renderer
+
+	handler http.Handler
+
+	mu     sync.Mutex
+	server *http.Server
+	booted []*module.Module
+}
+
+// Option configures an App.
+type Option func(*App)
+
+// Modules appends application modules.
+func Modules(mods ...*module.Module) Option {
+	return func(a *App) {
+		a.modules = append(a.modules, mods...)
+	}
+}
+
+// Config sets the App configuration view. A nil view is ignored.
+func Config(v *config.View) Option {
+	return func(a *App) {
+		if v != nil {
+			a.cfg = v
+		}
+	}
+}
+
+// Logger sets the App logger. A nil logger is ignored.
+func Logger(l *slog.Logger) Option {
+	return func(a *App) {
+		if l != nil {
+			a.logger = l
+		}
+	}
+}
+
+// Middleware appends global middleware. They run inside ErrorHandler, before
+// dispatch.
+func Middleware(mw ...web.Middleware) Option {
+	return func(a *App) {
+		a.middleware = append(a.middleware, mw...)
+	}
+}
+
+// Validator sets the request validator. A nil validator is ignored.
+func Validator(v web.Validator) Option {
+	return func(a *App) {
+		if v != nil {
+			a.validator = v
+		}
+	}
+}
+
+// Renderer sets the template renderer. A nil renderer is ignored.
+func Renderer(r web.Renderer) Option {
+	return func(a *App) {
+		if r != nil {
+			a.renderer = r
+		}
+	}
+}
+
+// New creates an App. It performs no I/O; configuration and validation happen
+// in Configure.
+func New(opts ...Option) *App {
+	a := &App{
+		logger: defaultLogger(),
+		router: routing.New(),
+		cfg:    config.New(nil),
+		lm:     lifecycle.New(),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(a)
+		}
+	}
+	return a
+}
+
+func defaultLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+}
+
+// Logger returns the App logger.
+func (a *App) Logger() *slog.Logger { return a.logger }
+
+// Config returns the App configuration snapshot.
+func (a *App) Config() *config.View { return a.cfg }
+
+// Router returns the App router. It is frozen after Configure.
+func (a *App) Router() *routing.Router { return a.router }
+
+// Modules returns a copy of the registered modules.
+func (a *App) Modules() []*module.Module {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]*module.Module, len(a.modules))
+	copy(out, a.modules)
+	return out
+}
+
+// State returns the current lifecycle state.
+func (a *App) State() State { return a.lm.State() }
+
+// Configure validates modules, orders them by dependency, mounts routes, and
+// freezes the router.
+func (a *App) Configure(ctx context.Context) error {
+	if err := a.lm.Configure(); err != nil {
+		return err
+	}
+	if err := a.configure(ctx); err != nil {
+		a.lm.Fail(err)
+		return err
+	}
+	return nil
+}
+
+func (a *App) configure(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	seen := make(map[string]bool, len(a.modules))
+	rootCount := 0
+	for _, m := range a.modules {
+		if m == nil {
+			return errors.New("modra: nil module")
+		}
+		if err := m.Validate(); err != nil {
+			return fmt.Errorf("module %q: %w", m.Name(), err)
+		}
+		if seen[m.Name()] {
+			return fmt.Errorf("modra: duplicate module %q", m.Name())
+		}
+		seen[m.Name()] = true
+		if m.Exposed() && m.Prefix() == "" {
+			rootCount++
+		}
+	}
+	if rootCount > 1 {
+		return errors.New("modra: multiple root modules")
+	}
+
+	for _, m := range a.modules {
+		section := a.cfg.Sub("modules." + m.Name())
+		if err := config.ValidateModuleSection(section); err != nil {
+			return fmt.Errorf("module %q config: %w", m.Name(), err)
+		}
+		if target := m.ConfigTarget(); target != nil {
+			if err := config.Decode(section.Sub("module"), target); err != nil {
+				return fmt.Errorf("module %q config: %w", m.Name(), err)
+			}
+		}
+	}
+
+	sorted, err := sortModules(a.modules)
+	if err != nil {
+		return err
+	}
+
+	for _, m := range sorted {
+		m.Mount(a.router)
+	}
+	a.router.Freeze()
+	if err := a.router.Err(); err != nil {
+		return err
+	}
+
+	a.mu.Lock()
+	a.modules = sorted
+	a.handler = a.buildHandler()
+	a.mu.Unlock()
+	return nil
+}
+
+func sortModules(mods []*module.Module) ([]*module.Module, error) {
+	byName := make(map[string]*module.Module, len(mods))
+	for _, m := range mods {
+		byName[m.Name()] = m
+	}
+
+	const (
+		unvisited = 0
+		visiting  = 1
+		visited   = 2
+	)
+	state := make(map[string]int, len(mods))
+	out := make([]*module.Module, 0, len(mods))
+
+	var visit func(m *module.Module, path []string) error
+	visit = func(m *module.Module, path []string) error {
+		switch state[m.Name()] {
+		case visited:
+			return nil
+		case visiting:
+			return fmt.Errorf("module dependency cycle: %s", strings.Join(append(path, m.Name()), " -> "))
+		}
+
+		state[m.Name()] = visiting
+		for _, dep := range m.DependsOn() {
+			dm, ok := byName[dep]
+			if !ok {
+				return fmt.Errorf("module %q depends on unknown module %q", m.Name(), dep)
+			}
+			if err := visit(dm, append(path, m.Name())); err != nil {
+				return err
+			}
+		}
+		state[m.Name()] = visited
+		out = append(out, m)
+		return nil
+	}
+
+	for _, m := range mods {
+		if err := visit(m, nil); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (a *App) buildHandler() http.Handler {
+	h := web.Handler(func(c *web.Context) error {
+		return a.router.Dispatch(c)
+	})
+	for i := len(a.middleware) - 1; i >= 0; i-- {
+		h = a.middleware[i](h)
+	}
+	h = web.ErrorHandler(a.logger)(h)
+	h = web.RequestID()(h)
+	h = web.Recovery(a.logger)(h)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := web.NewContext(w, r,
+			web.WithValidator(a.validator),
+			web.WithRenderer(a.renderer),
+		)
+		if err := h(c); err != nil {
+			a.logger.Error("request failed",
+				"error", err,
+				"request_id", c.RequestID(),
+				"method", r.Method,
+				"path", r.URL.Path,
+			)
+		}
+	})
+}
+
+// Handler returns the App HTTP handler. It is valid after Boot; before
+// Configure it returns a 500 handler.
+func (a *App) Handler() http.Handler {
+	a.mu.Lock()
+	h := a.handler
+	a.mu.Unlock()
+	if h != nil {
+		return h
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":{"code":"internal","message":"app not configured"}}`))
+	})
+}
+
+// Boot runs module boot hooks once. Concurrent callers share the result.
+func (a *App) Boot(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	wait, owner, err := a.lm.BeginBoot()
+	if err != nil {
+		return err
+	}
+	if !owner {
+		return <-wait
+	}
+
+	err = a.bootModules(ctx)
+	a.lm.FinishBoot(err)
+	return err
+}
+
+func (a *App) bootModules(ctx context.Context) error {
+	a.mu.Lock()
+	a.booted = nil
+	a.mu.Unlock()
+
+	for _, m := range a.modules {
+		if err := ctx.Err(); err != nil {
+			a.rollbackBoot()
+			return err
+		}
+		if err := m.Boot(ctx); err != nil {
+			a.rollbackBoot()
+			return fmt.Errorf("module %q boot: %w", m.Name(), err)
+		}
+		a.mu.Lock()
+		a.booted = append(a.booted, m)
+		a.mu.Unlock()
+	}
+	return nil
+}
+
+func (a *App) rollbackBoot() {
+	a.mu.Lock()
+	booted := append([]*module.Module{}, a.booted...)
+	a.booted = nil
+	a.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	for i := len(booted) - 1; i >= 0; i-- {
+		if err := booted[i].Shutdown(ctx); err != nil {
+			a.logger.Error("module rollback failed", "module", booted[i].Name(), "error", err)
+		}
+	}
+}
+
+// Shutdown closes the HTTP server and runs module shutdown hooks in reverse
+// order. It is idempotent.
+func (a *App) Shutdown(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	wait, owner, err := a.lm.BeginShutdown()
+	if err != nil {
+		return err
+	}
+	if !owner {
+		if wait != nil {
+			return <-wait
+		}
+		return nil
+	}
+
+	err = a.shutdown(ctx)
+	a.lm.FinishShutdown(err)
+	return err
+}
+
+func (a *App) shutdown(ctx context.Context) error {
+	a.mu.Lock()
+	srv := a.server
+	booted := append([]*module.Module{}, a.booted...)
+	a.booted = nil
+	a.mu.Unlock()
+
+	var errs []error
+	if srv != nil {
+		if err := srv.Shutdown(ctx); err != nil {
+			_ = srv.Close()
+			errs = append(errs, fmt.Errorf("http server shutdown: %w", err))
+		}
+	}
+
+	for i := len(booted) - 1; i >= 0; i-- {
+		if err := booted[i].Shutdown(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("module %q shutdown: %w", booted[i].Name(), err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// RunHTTP serves the App until ctx is canceled or the server fails.
+func (a *App) RunHTTP(ctx context.Context, addr string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := a.lm.BeginRun(); err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           a.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	a.mu.Lock()
+	a.server = srv
+	a.mu.Unlock()
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		shutdownErr := a.Shutdown(shutdownCtx)
+		serveErr := <-errCh
+		if shutdownErr != nil {
+			return shutdownErr
+		}
+		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			return serveErr
+		}
+		return nil
+
+	case err := <-errCh:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		a.lm.Fail(err)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = a.Shutdown(shutdownCtx)
+		return err
+	}
+}
