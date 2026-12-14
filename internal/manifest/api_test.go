@@ -277,8 +277,8 @@ func TestScanAPIRepository(t *testing.T) {
 	for _, sym := range migrationPkg.Symbols {
 		stabilities[sym.Name] = sym.Stability
 	}
-	if stabilities["Runner.Down"] != "provisional" || stabilities["RunCLI"] != "provisional" {
-		t.Fatalf("migration overrides = %#v", stabilities)
+	if stabilities["Runner.Down"] != "frozen" || stabilities["RunCLI"] != "frozen" {
+		t.Fatalf("migration symbols = %#v", stabilities)
 	}
 	if stabilities["Runner.Up"] != "frozen" || stabilities["Source"] != "frozen" {
 		t.Fatalf("migration frozen symbols = %#v", stabilities)

@@ -2,6 +2,12 @@
 
 Modra follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
+As of `v0.8.0` (Release Candidate) all public packages and exported symbols
+are `frozen`. A future public package introduced before `v1.0.0` must be
+declared `provisional` in `internal/manifest/stability.go` by an ADR and
+promoted to `frozen` before `v1.0.0`; `modra.api.json` records the stability
+of every symbol.
+
 ## Pre-1.0 releases
 
 While the major version is `0`:
@@ -97,7 +103,8 @@ least one minor release.
 3. Regenerate the `AGENTS.md` managed block from
    `contract.RenderAgentsBlock(Version, manifest.PublicPackages())` and confirm
    `go test . -run TestRepositoryContract -count=1` passes.
-4. Copy `modra.api.json` to `compat/v<version>.json`.
+4. Copy `modra.api.json` to `compat/v<version>.json` and confirm
+   `TestAPICompatibility` compares against the new highest baseline.
 5. Finalize the `CHANGELOG.md` entry.
 6. Run `make ci` (or the equivalent CI jobs) and confirm all checks pass.
 7. Commit, tag `v<version>`, and push.

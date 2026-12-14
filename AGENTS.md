@@ -57,7 +57,7 @@ The managed block below is generated from the framework version and public
 package allowlist. Do not edit it by hand.
 
 <!-- modra:contract:begin -->
-Framework: v0.7.0
+Framework: v0.8.0
 Public packages:
 - github.com/baibanser/modra
 - github.com/baibanser/modra/auth

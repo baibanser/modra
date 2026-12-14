@@ -6,6 +6,43 @@ All notable changes to Modra are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
+Release candidate: the entire public API is frozen and the security audit
+follow-ups are included.
+
+### Added
+
+- `web.SecurityHeaders()` opt-in middleware setting `X-Content-Type-Options`,
+  `Referrer-Policy`, and `X-Frame-Options`.
+- `auth.UserLoader` and `auth.WithUserLoader` so `SessionGuard` can reload the
+  user and roles on each request instead of trusting stale session claims.
+- `make vuln` and a CI `vuln` job pinned to `govulncheck` v1.11.0; `gosec` is
+  enabled in `.golangci.yml`.
+
+### Changed
+
+- All 24 public packages and every exported symbol are now `frozen`; future
+  releases only accept additive changes. The `database/migration` symbol
+  overrides for `Runner.Down` and `RunCLI` were removed.
+- HTTP server defaults now include `ReadTimeout` (30s), `IdleTimeout` (120s),
+  and `MaxHeaderBytes` (1 MiB); `WriteTimeout` remains unlimited.
+- Inbound `X-Request-ID` values are only accepted when they are 1-128
+  characters from `[A-Za-z0-9._-]`; otherwise a new ID is generated.
+- CSRF Bearer exemption requires a non-empty token, and form bodies parsed for
+  CSRF tokens are limited to 1 MiB.
+- SQL placeholder rebinding now skips comments, escape strings, and
+  dollar-quoted strings, and rejects unterminated constructs.
+- `examples/web` fails fast when `SESSION_KEY` is missing instead of using a
+  fixed development key, and enables the security headers middleware.
+
+### Security
+
+- `database.Open` no longer includes the DSN in parse errors, avoiding
+  credential leakage in logs.
+- Audited logging and error paths across web, auth, session, database,
+  migrations, queue/outbox, observability, and console for secret leakage.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added
@@ -84,7 +121,8 @@ All notable changes to Modra are documented in this file. The format follows
 - Core runtime: `App` lifecycle, modules, config, routing, `web` context,
   middleware, and `testkit`.
 
-[Unreleased]: https://github.com/baibanser/modra/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/baibanser/modra/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/baibanser/modra/releases/tag/v0.8.0
 [0.7.0]: https://github.com/baibanser/modra/releases/tag/v0.7.0
 [0.6.0]: https://github.com/baibanser/modra/releases/tag/v0.6.0
 [0.5.0]: https://github.com/baibanser/modra/releases/tag/v0.5.0

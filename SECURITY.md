@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.7.x | Yes |
-| 0.6.x and earlier | No |
+| 0.8.x | Yes |
+| 0.7.x and earlier | No |
 
 Pre-1.0 releases receive fixes on the latest minor line only.
 

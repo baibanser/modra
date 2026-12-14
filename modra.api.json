@@ -1,6 +1,6 @@
 {
   "schema": "modra.modules/v1",
-  "framework": "v0.7.0",
+  "framework": "v0.8.0",
   "modules": [],
   "api": {
     "packages": [
@@ -251,243 +251,243 @@
             "name": "Current",
             "kind": "func",
             "signature": "func Current(c *web.Context) *User",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "DefaultBcryptCost",
             "kind": "const",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrForbidden",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidUser",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrUnauthenticated",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Gate",
             "kind": "type",
             "signature": "type Gate struct {\n\tpolicies []Policy\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Gate.Authorize",
             "kind": "method",
             "signature": "func (g *Gate) Authorize(ctx context.Context, user *User, action string, resource any) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Gate.Can",
             "kind": "method",
             "signature": "func (g *Gate) Can(ctx context.Context, user *User, action string, resource any) bool",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Guard",
             "kind": "interface",
             "signature": "type Guard interface {\n\tAuthenticate(ctx context.Context, c *web.Context) (*User, error)\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "HashPassword",
             "kind": "func",
             "signature": "func HashPassword(password string) (string, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewGate",
             "kind": "func",
             "signature": "func NewGate(policies ...Policy) *Gate",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewPasswordHasher",
             "kind": "func",
             "signature": "func NewPasswordHasher(cost int) (*PasswordHasher, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewRBAC",
             "kind": "func",
             "signature": "func NewRBAC() *RBAC",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewSessionGuard",
             "kind": "func",
             "signature": "func NewSessionGuard(opts ...SessionOption) *SessionGuard",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewTokenGuard",
             "kind": "func",
             "signature": "func NewTokenGuard(verify TokenVerifier) (*TokenGuard, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "PasswordHasher",
             "kind": "type",
             "signature": "type PasswordHasher struct {\n\tcost int\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "PasswordHasher.Hash",
             "kind": "method",
             "signature": "func (h *PasswordHasher) Hash(password string) (string, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "PasswordHasher.Verify",
             "kind": "method",
             "signature": "func (h *PasswordHasher) Verify(hash, password string) (bool, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Policy",
             "kind": "interface",
             "signature": "type Policy interface {\n\tAllow(ctx context.Context, user *User, action string, resource any) bool\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "PolicyFunc",
             "kind": "type",
             "signature": "type PolicyFunc func(ctx context.Context, user *User, action string, resource any) bool",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "PolicyFunc.Allow",
             "kind": "method",
             "signature": "func (f PolicyFunc) Allow(ctx context.Context, user *User, action string, resource any) bool",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "RBAC",
             "kind": "type",
             "signature": "type RBAC struct {\n\tmu     sync.RWMutex\n\tgrants map[string]map[string]struct{}\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "RBAC.Allow",
             "kind": "method",
             "signature": "func (r *RBAC) Allow(ctx context.Context, user *User, action string, resource any) bool",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "RBAC.Grant",
             "kind": "method",
             "signature": "func (r *RBAC) Grant(role, permission string)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "RBAC.Revoke",
             "kind": "method",
             "signature": "func (r *RBAC) Revoke(role, permission string)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Require",
             "kind": "func",
             "signature": "func Require(guard Guard) web.Middleware",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "RequirePermission",
             "kind": "func",
             "signature": "func RequirePermission(gate *Gate, action string) web.Middleware",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "SessionGuard",
             "kind": "type",
             "signature": "type SessionGuard struct {\n\tkey    string\n\tloader UserLoader\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "SessionGuard.Authenticate",
             "kind": "method",
             "signature": "func (g *SessionGuard) Authenticate(ctx context.Context, c *web.Context) (*User, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "SessionGuard.Login",
             "kind": "method",
             "signature": "func (g *SessionGuard) Login(ctx context.Context, c *web.Context, user *User) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "SessionGuard.Logout",
             "kind": "method",
             "signature": "func (g *SessionGuard) Logout(ctx context.Context, c *web.Context) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "SessionOption",
             "kind": "type",
             "signature": "type SessionOption func(*SessionGuard)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "TokenGuard",
             "kind": "type",
             "signature": "type TokenGuard struct {\n\tverify TokenVerifier\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "TokenGuard.Authenticate",
             "kind": "method",
             "signature": "func (g *TokenGuard) Authenticate(ctx context.Context, c *web.Context) (*User, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "TokenVerifier",
             "kind": "type",
             "signature": "type TokenVerifier func(ctx context.Context, token string) (*User, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "User",
             "kind": "type",
             "signature": "type User struct {\n\tID     string         `json:\"id\"`\n\tRoles  []string       `json:\"roles,omitempty\"`\n\tClaims map[string]any `json:\"claims,omitempty\"`\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "User.HasRole",
             "kind": "method",
             "signature": "func (u *User) HasRole(role string) bool",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "UserLoader",
             "kind": "type",
             "signature": "type UserLoader func(ctx context.Context, id string) (*User, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "VerifyPassword",
             "kind": "func",
             "signature": "func VerifyPassword(hash, password string) (bool, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithSessionKey",
             "kind": "func",
             "signature": "func WithSessionKey(key string) SessionOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithUserLoader",
             "kind": "func",
             "signature": "func WithUserLoader(loader UserLoader) SessionOption",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -497,88 +497,88 @@
           {
             "name": "ErrInvalidKey",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidNamespace",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrNilCallback",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrNilStore",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Memory",
             "kind": "type",
             "signature": "type Memory struct {\n\tmu    sync.Mutex\n\titems map[string]memoryEntry\n\tnow   func() time.Time\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Memory.Clear",
             "kind": "method",
             "signature": "func (m *Memory) Clear(ctx context.Context, prefix string) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Memory.Delete",
             "kind": "method",
             "signature": "func (m *Memory) Delete(ctx context.Context, key string) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Memory.Get",
             "kind": "method",
             "signature": "func (m *Memory) Get(ctx context.Context, key string, dest any) (bool, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Memory.Has",
             "kind": "method",
             "signature": "func (m *Memory) Has(ctx context.Context, key string) (bool, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Memory.Remember",
             "kind": "method",
             "signature": "func (m *Memory) Remember(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) (any, error), dest any) (bool, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Memory.Set",
             "kind": "method",
             "signature": "func (m *Memory) Set(ctx context.Context, key string, value any, ttl time.Duration) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Namespace",
             "kind": "func",
             "signature": "func Namespace(store Store, module string) (Store, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewMemory",
             "kind": "func",
             "signature": "func NewMemory() *Memory",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Store",
             "kind": "interface",
             "signature": "type Store interface {\n\tGet(ctx context.Context, key string, dest any) (bool, error)\n\tSet(ctx context.Context, key string, value any, ttl time.Duration) error\n\tDelete(ctx context.Context, key string) error\n\tHas(ctx context.Context, key string) (bool, error)\n\tClear(ctx context.Context, prefix string) error\n\tRemember(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) (any, error), dest any) (bool, error)\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithPrefix",
             "kind": "func",
             "signature": "func WithPrefix(store Store, prefix string) (Store, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -658,89 +658,89 @@
             "name": "Argument",
             "kind": "type",
             "signature": "type Argument struct {\n\tName        string\n\tRequired    bool\n\tDescription string\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Command",
             "kind": "type",
             "signature": "type Command struct {\n\tName         string\n\tDescription  string\n\tArguments    []Argument\n\tOptions      []Option\n\tRun          func(ctx context.Context, inv *Invocation) error\n\tRequiresBoot bool\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Command.Usage",
             "kind": "method",
             "signature": "func (c Command) Usage() string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Command.Validate",
             "kind": "method",
             "signature": "func (c Command) Validate() error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidCommand",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Invocation",
             "kind": "type",
             "signature": "type Invocation struct {\n\targs    map[string]string\n\toptions map[string]string\n\tbools   map[string]bool\n\tout     io.Writer\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Invocation.Arg",
             "kind": "method",
             "signature": "func (inv *Invocation) Arg(name string) string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Invocation.Bool",
             "kind": "method",
             "signature": "func (inv *Invocation) Bool(name string) bool",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Invocation.Option",
             "kind": "method",
             "signature": "func (inv *Invocation) Option(name string) string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Invocation.Out",
             "kind": "method",
             "signature": "func (inv *Invocation) Out() io.Writer",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option struct {\n\tName        string\n\tKind        OptionKind\n\tDefault     string\n\tDescription string\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "OptionBool",
             "kind": "const",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "OptionKind",
             "kind": "type",
             "signature": "type OptionKind int",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "OptionString",
             "kind": "const",
             "signature": "const OptionString OptionKind",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Run",
             "kind": "func",
             "signature": "func Run(ctx context.Context, cmd Command, args []string, out io.Writer) error",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -1261,7 +1261,7 @@
             "name": "RunCLI",
             "kind": "func",
             "signature": "func RunCLI(ctx context.Context, db *database.DB, sources []Source, args []string, out io.Writer) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Runner",
@@ -1273,7 +1273,7 @@
             "name": "Runner.Down",
             "kind": "method",
             "signature": "func (r *Runner) Down(ctx context.Context, step int, sources ...Source) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Runner.Status",
@@ -1337,95 +1337,95 @@
             "name": "Blueprint",
             "kind": "type",
             "signature": "type Blueprint struct {\n\tcolumns []*Column\n\terr     error\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Blueprint.BigInt",
             "kind": "method",
             "signature": "func (b *Blueprint) BigInt(name string) *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Blueprint.Boolean",
             "kind": "method",
             "signature": "func (b *Blueprint) Boolean(name string) *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Blueprint.ID",
             "kind": "method",
             "signature": "func (b *Blueprint) ID() *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Blueprint.String",
             "kind": "method",
             "signature": "func (b *Blueprint) String(name string, size int) *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Blueprint.Text",
             "kind": "method",
             "signature": "func (b *Blueprint) Text(name string) *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Blueprint.Timestamp",
             "kind": "method",
             "signature": "func (b *Blueprint) Timestamp(name string) *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Blueprint.Timestamps",
             "kind": "method",
             "signature": "func (b *Blueprint) Timestamps()",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Column",
             "kind": "type",
             "signature": "type Column struct {\n\tname       string\n\ttyp        string\n\tnotNull    bool\n\tprimary    bool\n\tunique     bool\n\thasDefault bool\n\tdef        any\n\tdefSQL     string\n\terr        error\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Column.Default",
             "kind": "method",
             "signature": "func (c *Column) Default(v any) *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Column.Nullable",
             "kind": "method",
             "signature": "func (c *Column) Nullable() *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Column.Unique",
             "kind": "method",
             "signature": "func (c *Column) Unique() *Column",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Create",
             "kind": "func",
             "signature": "func Create(table string, fn func(*Blueprint)) (string, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Drop",
             "kind": "func",
             "signature": "func Drop(table string) (string, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidDefinition",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidIdentifier",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -1436,79 +1436,79 @@
             "name": "Bus",
             "kind": "type",
             "signature": "type Bus struct {\n\tmu        sync.RWMutex\n\ttelemetry *observability.Telemetry\n\tbyType    map[reflect.Type][]Listener\n\tnames     map[string]bool\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Bus.Listen",
             "kind": "method",
             "signature": "func (b *Bus) Listen(listeners ...Listener) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Bus.Names",
             "kind": "method",
             "signature": "func (b *Bus) Names() []string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Dispatch",
             "kind": "func",
             "signature": "func Dispatch[T any](ctx context.Context, b *Bus, ev T) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "EventName",
             "kind": "func",
             "signature": "func EventName(ev any) string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Listener",
             "kind": "type",
             "signature": "type Listener struct {\n\tname string\n\ttyp  reflect.Type\n\tfn   reflect.Value\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Listener.EventType",
             "kind": "method",
             "signature": "func (l Listener) EventType() reflect.Type",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Listener.Name",
             "kind": "method",
             "signature": "func (l Listener) Name() string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Listener.Validate",
             "kind": "method",
             "signature": "func (l Listener) Validate() error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewBus",
             "kind": "func",
             "signature": "func NewBus(opts ...Option) *Bus",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "On",
             "kind": "func",
             "signature": "func On[T any](name string, fn func(context.Context, T) error) Listener",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option func(*Bus)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithTelemetry",
             "kind": "func",
             "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -1680,79 +1680,79 @@
             "name": "New",
             "kind": "func",
             "signature": "func New(opts ...Option) *Telemetry",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option func(*Telemetry)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry",
             "kind": "type",
             "signature": "type Telemetry struct {\n\ttracerProvider trace.TracerProvider\n\tmeterProvider  metric.MeterProvider\n\tpropagator     propagation.TextMapPropagator\n\n\thttpRequests metric.Int64Counter\n\thttpDuration metric.Float64Histogram\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry.Extract",
             "kind": "method",
             "signature": "func (t *Telemetry) Extract(ctx context.Context, headers map[string]string) context.Context",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry.HTTPMiddleware",
             "kind": "method",
             "signature": "func (t *Telemetry) HTTPMiddleware() web.Middleware",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry.Inject",
             "kind": "method",
             "signature": "func (t *Telemetry) Inject(ctx context.Context) map[string]string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry.Meter",
             "kind": "method",
             "signature": "func (t *Telemetry) Meter(name string) metric.Meter",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry.PGXTracer",
             "kind": "method",
             "signature": "func (t *Telemetry) PGXTracer() pgx.QueryTracer",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry.TraceID",
             "kind": "method",
             "signature": "func (t *Telemetry) TraceID(ctx context.Context) string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Telemetry.Tracer",
             "kind": "method",
             "signature": "func (t *Telemetry) Tracer(name string) trace.Tracer",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "TraceID",
             "kind": "func",
             "signature": "func TraceID(ctx context.Context) string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithMeterProvider",
             "kind": "func",
             "signature": "func WithMeterProvider(mp metric.MeterProvider) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithTracerProvider",
             "kind": "func",
             "signature": "func WithTracerProvider(tp trace.TracerProvider) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -1763,339 +1763,339 @@
             "name": "AfterCreate",
             "kind": "interface",
             "signature": "type AfterCreate interface{ AfterCreate(context.Context) error }",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "AfterDelete",
             "kind": "interface",
             "signature": "type AfterDelete interface{ AfterDelete(context.Context) error }",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "AfterUpdate",
             "kind": "interface",
             "signature": "type AfterUpdate interface{ AfterUpdate(context.Context) error }",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "BeforeCreate",
             "kind": "interface",
             "signature": "type BeforeCreate interface{ BeforeCreate(context.Context) error }",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "BeforeDelete",
             "kind": "interface",
             "signature": "type BeforeDelete interface{ BeforeDelete(context.Context) error }",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "BeforeUpdate",
             "kind": "interface",
             "signature": "type BeforeUpdate interface{ BeforeUpdate(context.Context) error }",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidModel",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrMissingPrimaryKey",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrUnknownRelation",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrUnsupported",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model",
             "kind": "type",
             "signature": "type Model[T any] struct {\n\texec querier\n\tmeta *meta\n\terr  error\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model.Create",
             "kind": "method",
             "signature": "func (m *Model[T]) Create(ctx context.Context, v *T) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model.Delete",
             "kind": "method",
             "signature": "func (m *Model[T]) Delete(ctx context.Context, id any) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model.DeleteModel",
             "kind": "method",
             "signature": "func (m *Model[T]) DeleteModel(ctx context.Context, v *T) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model.Err",
             "kind": "method",
             "signature": "func (m *Model[T]) Err() error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model.Query",
             "kind": "method",
             "signature": "func (m *Model[T]) Query() *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model.Save",
             "kind": "method",
             "signature": "func (m *Model[T]) Save(ctx context.Context, v *T) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Model.WithTx",
             "kind": "method",
             "signature": "func (m *Model[T]) WithTx(tx *database.Tx) *Model[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewModel",
             "kind": "func",
             "signature": "func NewModel[T any](db *database.DB) *Model[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Page",
             "kind": "type",
             "signature": "type Page[T any] struct {\n\tItems []T   `json:\"items\"`\n\tPage  int   `json:\"page\"`\n\tSize  int   `json:\"size\"`\n\tPages int   `json:\"pages\"`\n\tTotal int64 `json:\"total\"`\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query",
             "kind": "type",
             "signature": "type Query[T any] struct {\n\texec     querier\n\tq        *database.Query\n\tmeta     *meta\n\tpreloads []string\n\tunscoped bool\n\terr      error\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Count",
             "kind": "method",
             "signature": "func (q *Query[T]) Count(ctx context.Context) (int64, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Err",
             "kind": "method",
             "signature": "func (q *Query[T]) Err() error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Exists",
             "kind": "method",
             "signature": "func (q *Query[T]) Exists(ctx context.Context) (bool, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.FindByID",
             "kind": "method",
             "signature": "func (q *Query[T]) FindByID(ctx context.Context, id any) (*T, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.First",
             "kind": "method",
             "signature": "func (q *Query[T]) First(ctx context.Context) (*T, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Get",
             "kind": "method",
             "signature": "func (q *Query[T]) Get(ctx context.Context) ([]T, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.GroupBy",
             "kind": "method",
             "signature": "func (q *Query[T]) GroupBy(columns ...string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Having",
             "kind": "method",
             "signature": "func (q *Query[T]) Having(cond raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.InnerJoin",
             "kind": "method",
             "signature": "func (q *Query[T]) InnerJoin(table string, on raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Join",
             "kind": "method",
             "signature": "func (q *Query[T]) Join(table string, on raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.LeftJoin",
             "kind": "method",
             "signature": "func (q *Query[T]) LeftJoin(table string, on raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Limit",
             "kind": "method",
             "signature": "func (q *Query[T]) Limit(n int) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Offset",
             "kind": "method",
             "signature": "func (q *Query[T]) Offset(n int) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.OrWhereEq",
             "kind": "method",
             "signature": "func (q *Query[T]) OrWhereEq(column string, value any) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.OrWhereNull",
             "kind": "method",
             "signature": "func (q *Query[T]) OrWhereNull(column string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.OrWhereOp",
             "kind": "method",
             "signature": "func (q *Query[T]) OrWhereOp(column string, op database.Op, value any) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.OrWhereRaw",
             "kind": "method",
             "signature": "func (q *Query[T]) OrWhereRaw(cond raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.OrderBy",
             "kind": "method",
             "signature": "func (q *Query[T]) OrderBy(column string, dir database.Direction) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.OrderByRaw",
             "kind": "method",
             "signature": "func (q *Query[T]) OrderByRaw(order raw.OrderExpr) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Paginate",
             "kind": "method",
             "signature": "func (q *Query[T]) Paginate(ctx context.Context, page, size int) (*Page[T], error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.RightJoin",
             "kind": "method",
             "signature": "func (q *Query[T]) RightJoin(table string, on raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Select",
             "kind": "method",
             "signature": "func (q *Query[T]) Select(columns ...string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.SelectRaw",
             "kind": "method",
             "signature": "func (q *Query[T]) SelectRaw(expr raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.Unscoped",
             "kind": "method",
             "signature": "func (q *Query[T]) Unscoped() *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereBetween",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereBetween(column string, from, to any) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereEq",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereEq(column string, value any) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereILike",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereILike(column, pattern string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereIn",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereIn(column string, values ...any) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereLike",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereLike(column, pattern string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereNotIn",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereNotIn(column string, values ...any) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereNotNull",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereNotNull(column string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereNull",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereNull(column string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereOp",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereOp(column string, op database.Op, value any) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WhereRaw",
             "kind": "method",
             "signature": "func (q *Query[T]) WhereRaw(cond raw.Statement) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.With",
             "kind": "method",
             "signature": "func (q *Query[T]) With(name string) *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Query.WithTrashed",
             "kind": "method",
             "signature": "func (q *Query[T]) WithTrashed() *Query[T]",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -2105,240 +2105,240 @@
           {
             "name": "DefaultLease",
             "kind": "const",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "DefaultMaxAttempts",
             "kind": "const",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "DefaultPoll",
             "kind": "const",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "DefaultQueue",
             "kind": "const",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "DefaultRetryDelay",
             "kind": "func",
             "signature": "func DefaultRetryDelay(attempt int) time.Duration",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "DefaultTimeout",
             "kind": "const",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver",
             "kind": "interface",
             "signature": "type Driver interface {\n\tEnqueue(ctx context.Context, job *Job) (string, error)\n\tReserve(ctx context.Context, queues []string, lease time.Duration, workerID string) (*Job, error)\n\tAck(ctx context.Context, job *Job) error\n\tRetry(ctx context.Context, job *Job, availableAt time.Time, lastError string) error\n\tDeadLetter(ctx context.Context, job *Job, lastError string) error\n\tRelease(ctx context.Context, job *Job) error\n\tDeadLetters(ctx context.Context, queueName string, limit int) ([]Job, error)\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "EnqueueOption",
             "kind": "type",
             "signature": "type EnqueueOption func(*EnqueueOptions)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "EnqueueOptions",
             "kind": "type",
             "signature": "type EnqueueOptions struct {\n\tQueue          string\n\tDelay          time.Duration\n\tMaxAttempts    int\n\tTimeout        time.Duration\n\tIdempotencyKey string\n\tHeaders        map[string]string\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidJob",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrNilDriver",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrNoJob",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrUnknownHandler",
             "kind": "type",
             "signature": "type ErrUnknownHandler string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrUnknownHandler.Error",
             "kind": "method",
             "signature": "func (e ErrUnknownHandler) Error() string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Handler",
             "kind": "type",
             "signature": "type Handler func(ctx context.Context, job *Job) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Job",
             "kind": "type",
             "signature": "type Job struct {\n\tID             string\n\tName           string\n\tQueue          string\n\tPayload        []byte\n\tHeaders        map[string]string\n\tAttempts       int\n\tMaxAttempts    int\n\tTimeout        time.Duration\n\tAvailableAt    time.Time\n\tCreatedAt      time.Time\n\tLastError      string\n\tIdempotencyKey string\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "New",
             "kind": "func",
             "signature": "func New(driver Driver, opts ...Option) *Queue",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewEnqueueOptions",
             "kind": "func",
             "signature": "func NewEnqueueOptions(opts ...EnqueueOption) EnqueueOptions",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewWorker",
             "kind": "func",
             "signature": "func NewWorker(q *Queue, opts ...WorkerOption) *Worker",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option func(*Queue)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Queue",
             "kind": "type",
             "signature": "type Queue struct {\n\tdriver    Driver\n\ttelemetry *observability.Telemetry\n\tenqueued  metric.Int64Counter\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Queue.Driver",
             "kind": "method",
             "signature": "func (q *Queue) Driver() Driver",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Queue.Enqueue",
             "kind": "method",
             "signature": "func (q *Queue) Enqueue(ctx context.Context, name string, payload []byte, opts ...EnqueueOption) (string, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithConcurrency",
             "kind": "func",
             "signature": "func WithConcurrency(n int) WorkerOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithDelay",
             "kind": "func",
             "signature": "func WithDelay(delay time.Duration) EnqueueOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithHeaders",
             "kind": "func",
             "signature": "func WithHeaders(headers map[string]string) EnqueueOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithIdempotencyKey",
             "kind": "func",
             "signature": "func WithIdempotencyKey(key string) EnqueueOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithLease",
             "kind": "func",
             "signature": "func WithLease(d time.Duration) WorkerOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithMaxAttempts",
             "kind": "func",
             "signature": "func WithMaxAttempts(attempts int) EnqueueOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithPollInterval",
             "kind": "func",
             "signature": "func WithPollInterval(d time.Duration) WorkerOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithQueue",
             "kind": "func",
             "signature": "func WithQueue(name string) EnqueueOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithQueues",
             "kind": "func",
             "signature": "func WithQueues(names ...string) WorkerOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithRetryDelay",
             "kind": "func",
             "signature": "func WithRetryDelay(fn func(attempt int) time.Duration) WorkerOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithTelemetry",
             "kind": "func",
             "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithTimeout",
             "kind": "func",
             "signature": "func WithTimeout(timeout time.Duration) EnqueueOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithWorkerTelemetry",
             "kind": "func",
             "signature": "func WithWorkerTelemetry(telemetry *observability.Telemetry) WorkerOption",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Worker",
             "kind": "type",
             "signature": "type Worker struct {\n\tqueue        *Queue\n\ttelemetry    *observability.Telemetry\n\tconcurrency  int\n\tqueues       []string\n\tpollInterval time.Duration\n\tlease        time.Duration\n\tretryDelay   func(attempt int) time.Duration\n\tworkerID     string\n\n\tmu       sync.RWMutex\n\thandlers map[string]Handler\n\n\tprocessed metric.Int64Counter\n\tduration  metric.Float64Histogram\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Worker.Handle",
             "kind": "method",
             "signature": "func (w *Worker) Handle(name string, h Handler) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Worker.Run",
             "kind": "method",
             "signature": "func (w *Worker) Run(ctx context.Context) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Worker.RunOnce",
             "kind": "method",
             "signature": "func (w *Worker) RunOnce(ctx context.Context) (int, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WorkerOption",
             "kind": "type",
             "signature": "type WorkerOption func(*Worker)",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -2349,61 +2349,61 @@
             "name": "Migrations",
             "kind": "func",
             "signature": "func Migrations() []migration.Migration",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "New",
             "kind": "func",
             "signature": "func New(db *database.DB, q *queue.Queue, opts ...Option) *Outbox",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option func(*Outbox)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Outbox",
             "kind": "type",
             "signature": "type Outbox struct {\n\tdb        *database.DB\n\tqueue     *queue.Queue\n\ttelemetry *observability.Telemetry\n\tinterval  time.Duration\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Outbox.Cleanup",
             "kind": "method",
             "signature": "func (o *Outbox) Cleanup(ctx context.Context, before time.Time) (int64, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Outbox.EnqueueTx",
             "kind": "method",
             "signature": "func (o *Outbox) EnqueueTx(ctx context.Context, tx *database.Tx, name string, payload []byte, opts ...queue.EnqueueOption) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Outbox.RelayOnce",
             "kind": "method",
             "signature": "func (o *Outbox) RelayOnce(ctx context.Context, limit int) (int, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Outbox.Run",
             "kind": "method",
             "signature": "func (o *Outbox) Run(ctx context.Context) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithInterval",
             "kind": "func",
             "signature": "func WithInterval(interval time.Duration) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithTelemetry",
             "kind": "func",
             "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -2414,61 +2414,61 @@
             "name": "Driver",
             "kind": "type",
             "signature": "type Driver struct {\n\tdb *database.DB\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver.Ack",
             "kind": "method",
             "signature": "func (d *Driver) Ack(ctx context.Context, job *queue.Job) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver.DeadLetter",
             "kind": "method",
             "signature": "func (d *Driver) DeadLetter(ctx context.Context, job *queue.Job, lastError string) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver.DeadLetters",
             "kind": "method",
             "signature": "func (d *Driver) DeadLetters(ctx context.Context, queueName string, limit int) ([]queue.Job, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver.Enqueue",
             "kind": "method",
             "signature": "func (d *Driver) Enqueue(ctx context.Context, job *queue.Job) (string, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver.Release",
             "kind": "method",
             "signature": "func (d *Driver) Release(ctx context.Context, job *queue.Job) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver.Reserve",
             "kind": "method",
             "signature": "func (d *Driver) Reserve(ctx context.Context, queues []string, lease time.Duration, workerID string) (*queue.Job, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Driver.Retry",
             "kind": "method",
             "signature": "func (d *Driver) Retry(ctx context.Context, job *queue.Job, availableAt time.Time, lastError string) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Migrations",
             "kind": "func",
             "signature": "func Migrations() []migration.Migration",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "New",
             "kind": "func",
             "signature": "func New(db *database.DB) *Driver",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -2688,67 +2688,67 @@
             "name": "New",
             "kind": "func",
             "signature": "func New(opts ...Option) *Scheduler",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Next",
             "kind": "func",
             "signature": "func Next(spec string, from time.Time) (time.Time, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option func(*Scheduler)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Scheduler",
             "kind": "type",
             "signature": "type Scheduler struct {\n\tmu          sync.Mutex\n\ttasks       map[string]*task\n\tlocation    *time.Location\n\ttelemetry   *observability.Telemetry\n\ttaskTimeout time.Duration\n\tlogger      *slog.Logger\n\n\truns     metric.Int64Counter\n\tduration metric.Float64Histogram\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Scheduler.Add",
             "kind": "method",
             "signature": "func (s *Scheduler) Add(name, spec string, handler func(context.Context) error) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Scheduler.Every",
             "kind": "method",
             "signature": "func (s *Scheduler) Every(name string, interval time.Duration, handler func(context.Context) error) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Scheduler.Run",
             "kind": "method",
             "signature": "func (s *Scheduler) Run(ctx context.Context) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithLocation",
             "kind": "func",
             "signature": "func WithLocation(loc *time.Location) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithLogger",
             "kind": "func",
             "signature": "func WithLogger(logger *slog.Logger) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithTaskTimeout",
             "kind": "func",
             "signature": "func WithTaskTimeout(timeout time.Duration) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithTelemetry",
             "kind": "func",
             "signature": "func WithTelemetry(telemetry *observability.Telemetry) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -2759,79 +2759,79 @@
             "name": "CSRFMiddleware",
             "kind": "func",
             "signature": "func CSRFMiddleware() web.Middleware",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "CSRFToken",
             "kind": "func",
             "signature": "func CSRFToken(s web.Session) (string, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Config",
             "kind": "type",
             "signature": "type Config struct {\n\tKey        []byte\n\tCookieName string\n\tSecure     bool\n\tSameSite   http.SameSite\n\tMaxAge     time.Duration\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Manager",
             "kind": "type",
             "signature": "type Manager struct {\n\tcfg  Config\n\taead cipher.AEAD\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Manager.Middleware",
             "kind": "method",
             "signature": "func (m *Manager) Middleware() web.Middleware",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "New",
             "kind": "func",
             "signature": "func New(cfg Config) (*Manager, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Session",
             "kind": "type",
             "signature": "type Session struct {\n\tmgr       *Manager\n\tid        string\n\tvalues    map[string]any\n\tdestroyed bool\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Session.Delete",
             "kind": "method",
             "signature": "func (s *Session) Delete(key string)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Session.Destroy",
             "kind": "method",
             "signature": "func (s *Session) Destroy(ctx context.Context) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Session.Get",
             "kind": "method",
             "signature": "func (s *Session) Get(key string) any",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Session.ID",
             "kind": "method",
             "signature": "func (s *Session) ID() string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Session.Regenerate",
             "kind": "method",
             "signature": "func (s *Session) Regenerate(ctx context.Context) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Session.Set",
             "kind": "method",
             "signature": "func (s *Session) Set(key string, value any)",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -2842,88 +2842,88 @@
             "name": "Disk",
             "kind": "interface",
             "signature": "type Disk interface {\n\tPut(ctx context.Context, path string, r io.Reader) error\n\tGet(ctx context.Context, path string) (io.ReadCloser, error)\n\tDelete(ctx context.Context, path string) error\n\tExists(ctx context.Context, path string) (bool, error)\n\tURL(path string) string\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrInvalidPath",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrNilReader",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "ErrNotFound",
             "kind": "var",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local",
             "kind": "type",
             "signature": "type Local struct {\n\troot    *os.Root\n\tabsRoot string\n\tbaseURL string\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local.Close",
             "kind": "method",
             "signature": "func (l *Local) Close() error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local.Delete",
             "kind": "method",
             "signature": "func (l *Local) Delete(ctx context.Context, p string) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local.Exists",
             "kind": "method",
             "signature": "func (l *Local) Exists(ctx context.Context, p string) (bool, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local.Get",
             "kind": "method",
             "signature": "func (l *Local) Get(ctx context.Context, p string) (io.ReadCloser, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local.Put",
             "kind": "method",
             "signature": "func (l *Local) Put(ctx context.Context, p string, r io.Reader) error",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local.Root",
             "kind": "method",
             "signature": "func (l *Local) Root() string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Local.URL",
             "kind": "method",
             "signature": "func (l *Local) URL(p string) string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "LocalOption",
             "kind": "type",
             "signature": "type LocalOption func(*Local)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "NewLocal",
             "kind": "func",
             "signature": "func NewLocal(dir string, opts ...LocalOption) (*Local, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "WithBaseURL",
             "kind": "func",
             "signature": "func WithBaseURL(base string) LocalOption",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -2975,49 +2975,49 @@
             "name": "Errors",
             "kind": "type",
             "signature": "type Errors struct {\n\tFields map[string][]string\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Errors.Error",
             "kind": "method",
             "signature": "func (e *Errors) Error() string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Errors.Has",
             "kind": "method",
             "signature": "func (e *Errors) Has(field string) bool",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Errors.ValidationErrors",
             "kind": "method",
             "signature": "func (e *Errors) ValidationErrors() map[string][]string",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "New",
             "kind": "func",
             "signature": "func New(opts ...Option) *Validator",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option func(*Validator)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Validator",
             "kind": "type",
             "signature": "type Validator struct {\n\tcache sync.Map\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Validator.Validate",
             "kind": "method",
             "signature": "func (v *Validator) Validate(input any) error",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },
@@ -3028,49 +3028,49 @@
             "name": "Data",
             "kind": "type",
             "signature": "type Data map[string]any",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Dev",
             "kind": "func",
             "signature": "func Dev(enabled bool) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Engine",
             "kind": "type",
             "signature": "type Engine struct {\n\troot   string\n\tlayout string\n\tfuncs  template.FuncMap\n\tdev    bool\n\n\tmu    sync.RWMutex\n\tcache map[string]*template.Template\n}",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Engine.Render",
             "kind": "method",
             "signature": "func (e *Engine) Render(ctx context.Context, name string, data any) ([]byte, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Funcs",
             "kind": "func",
             "signature": "func Funcs(funcs template.FuncMap) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Layout",
             "kind": "func",
             "signature": "func Layout(name string) Option",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "New",
             "kind": "func",
             "signature": "func New(root string, opts ...Option) (*Engine, error)",
-            "stability": "provisional"
+            "stability": "frozen"
           },
           {
             "name": "Option",
             "kind": "type",
             "signature": "type Option func(*Engine)",
-            "stability": "provisional"
+            "stability": "frozen"
           }
         ]
       },

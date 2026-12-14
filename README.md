@@ -4,7 +4,7 @@ Modern Go application framework with a ThinkPHP 5.1-style developer experience, 
 
 ## Status
 
-`v0.7.0` — Contract and Quality Hardening. v0.6 production capabilities (typed events, PostgreSQL job queue, transactional outbox, scheduler, explicit OpenTelemetry and App background supervision) remain implemented; v0.7 adds release governance, field-level API snapshots, a compatibility gate (`check api --base`), a versioned `compat/` baseline, and CI quality gates (build, unit tests, coverage threshold, lint, benchmarks and fuzz smoke). P0 APIs remain frozen; packages introduced since v0.5 remain provisional until the v0.8 freeze audit.
+`v0.8.0` — Release Candidate. The entire public API (24 packages, all exported symbols) is frozen; subsequent releases accept additive changes only. v0.8 adds the security hardening pass (HTTP server limits, request ID validation, CSRF/body limits, session user reloading via `auth.WithUserLoader`, opt-in `web.SecurityHeaders`, SQL rebind parser hardening, DSN error redaction) and `gosec`/`govulncheck` gates on top of v0.7 contract, compatibility, and CI quality gates.
 
 Implemented:
 

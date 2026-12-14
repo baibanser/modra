@@ -16,21 +16,21 @@ var packageStability = map[string]string{
 	"github.com/baibanser/modra/database/raw":       "frozen",
 	"github.com/baibanser/modra/database/migration": "frozen",
 	"github.com/baibanser/modra/testkit":            "frozen",
-	"github.com/baibanser/modra/validation":         "provisional",
-	"github.com/baibanser/modra/session":            "provisional",
-	"github.com/baibanser/modra/view":               "provisional",
-	"github.com/baibanser/modra/orm":                "provisional",
-	"github.com/baibanser/modra/database/schema":    "provisional",
-	"github.com/baibanser/modra/cache":              "provisional",
-	"github.com/baibanser/modra/storage":            "provisional",
-	"github.com/baibanser/modra/auth":               "provisional",
-	"github.com/baibanser/modra/console":            "provisional",
-	"github.com/baibanser/modra/event":              "provisional",
-	"github.com/baibanser/modra/observability":      "provisional",
-	"github.com/baibanser/modra/queue":              "provisional",
-	"github.com/baibanser/modra/queue/postgres":     "provisional",
-	"github.com/baibanser/modra/queue/outbox":       "provisional",
-	"github.com/baibanser/modra/scheduler":          "provisional",
+	"github.com/baibanser/modra/validation":         "frozen",
+	"github.com/baibanser/modra/session":            "frozen",
+	"github.com/baibanser/modra/view":               "frozen",
+	"github.com/baibanser/modra/orm":                "frozen",
+	"github.com/baibanser/modra/database/schema":    "frozen",
+	"github.com/baibanser/modra/cache":              "frozen",
+	"github.com/baibanser/modra/storage":            "frozen",
+	"github.com/baibanser/modra/auth":               "frozen",
+	"github.com/baibanser/modra/console":            "frozen",
+	"github.com/baibanser/modra/event":              "frozen",
+	"github.com/baibanser/modra/observability":      "frozen",
+	"github.com/baibanser/modra/queue":              "frozen",
+	"github.com/baibanser/modra/queue/postgres":     "frozen",
+	"github.com/baibanser/modra/queue/outbox":       "frozen",
+	"github.com/baibanser/modra/scheduler":          "frozen",
 }
 
 func stabilityFor(importPath string) string {
@@ -41,10 +41,8 @@ func stabilityFor(importPath string) string {
 }
 
 // symbolStability holds symbol-level overrides keyed by "importPath:symbolName".
-var symbolStability = map[string]string{
-	"github.com/baibanser/modra/database/migration:Runner.Down": "provisional",
-	"github.com/baibanser/modra/database/migration:RunCLI":      "provisional",
-}
+// v0.8 freezes the entire public surface, so no overrides remain.
+var symbolStability = map[string]string{}
 
 func stabilityForSymbol(importPath, name, fallback string) string {
 	if stability, ok := symbolStability[importPath+":"+name]; ok {
