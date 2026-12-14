@@ -4,13 +4,13 @@ Modern Go application framework with a ThinkPHP 5.1-style developer experience, 
 
 ## Status
 
-`v0.5a` — Data Layer Closeout. ORM, App-managed DB lifecycle, migration rollback/CLI, and a minimal schema builder are implemented. P0 APIs remain frozen; `orm`/`database/schema`/`validation`/`session`/`view` are provisional until v0.5c.
+`v0.5b` — Application Services. Cache (memory), Storage (local disk), and Auth (session/token guards, bcrypt, RBAC policy) are implemented on top of v0.5a. P0 APIs remain frozen; `orm`/`database/schema`/`cache`/`storage`/`auth`/`validation`/`session`/`view` are provisional until v0.5c.
 
 Implemented:
 
 - `modra`: App lifecycle (`New` / `Configure` / `Boot` / `RunHTTP` / `Shutdown`), `Handler`, state, `Config`, global middleware, validator/renderer injection, and registered DB lifecycle (`DB` option, `App.DB`, `App.NamedDB`).
 - `module`: application modules with prefix, dependencies, middleware, migrations, config targets, boot/shutdown.
-- `web`: `Context`, JSON/HTML/Redirect/NoContent, strict `BindJSON`, `Validate`, cookies, session access, unified errors, request ID, recovery, `ErrNoRows` → 404.
+- `web`: `Context` (including request-scoped `SetValue`/`Value`), JSON/HTML/Redirect/NoContent, strict `BindJSON`, `Validate`, cookies, session access, unified errors, request ID, recovery, `ErrNoRows` → 404.
 - `routing`: methods, groups, params, wildcards, `Where`, 404/405, route names, conflict detection.
 - `config`: programmatic config view, typed `Get[T]`/`Decode`, module config whitelist.
 - `validation`: `validate` tags, field errors, 422.
@@ -21,9 +21,12 @@ Implemented:
 - `database/migration`: SQL migrations, version table, advisory lock, checksum, `Down`/rollback, `RunCLI` (`migrate`/`status`/`rollback`).
 - `database/schema`: single-statement `Create`/`Drop` with a small `Blueprint`.
 - `orm`: typed `Model[T]`/`Query[T]`, CRUD, timestamps, hooks, soft delete, HasOne/HasMany/BelongsTo preloading, `WithTx`.
+- `cache`: JSON values with TTL, thread-safe `Memory` store, `Namespace`/`WithPrefix`, `Remember`.
+- `storage`: `Disk` interface and `Local` disk (path confinement via `os.Root`, atomic writes, public URLs).
+- `auth`: bcrypt password hashing, `User`/`Guard`, `SessionGuard`/`TokenGuard`, `Require` middleware, `Policy`/`Gate`/`RBAC`.
 - `testkit`: isolated test Apps, schema-per-test DBs, App options.
 
-Not yet: BelongsToMany/polymorphic relations, schema alter/drift/index builder, migration `fresh`/generator, cache/auth/storage/console, and manifest generation (v0.5b/v0.5c).
+Not yet: Redis/PostgreSQL cache drivers, S3/COS storage, OAuth2/OIDC and password-reset flows; BelongsToMany/polymorphic relations, schema alter/drift/index builder, migration `fresh`/generator, console, and manifest generation (v0.5c).
 
 ## Quick start
 

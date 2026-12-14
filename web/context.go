@@ -28,6 +28,7 @@ type Context struct {
 	validator Validator
 	renderer  Renderer
 	session   Session
+	values    map[string]any
 	wrote     bool
 }
 
@@ -101,6 +102,26 @@ func (c *Context) Session() Session { return c.session }
 
 // SetSession attaches the request session. It is called by session middleware.
 func (c *Context) SetSession(s Session) { c.session = s }
+
+// SetValue attaches a request-scoped value. Middleware and handlers use it to
+// share state such as the authenticated user. Empty keys are ignored.
+func (c *Context) SetValue(key string, value any) {
+	if key == "" {
+		return
+	}
+	if c.values == nil {
+		c.values = make(map[string]any)
+	}
+	c.values[key] = value
+}
+
+// Value returns a request-scoped value, or nil when it is not set.
+func (c *Context) Value(key string) any {
+	if c.values == nil {
+		return nil
+	}
+	return c.values[key]
+}
 
 // SetResponse replaces the response writer. It is used by session middleware.
 func (c *Context) SetResponse(w http.ResponseWriter) {
