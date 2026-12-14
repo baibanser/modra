@@ -29,6 +29,9 @@ disclosure in the advisory.
 
 - Examples and `spikes/` are demonstration code and use development-only
   defaults; do not deploy them unchanged.
-- Security hardening items that need API or behavior changes are tracked for
-  the v0.8 audit; until then, report suspected issues through the process
+- The v0.8.0 audit covers server limits, request IDs, CSRF/form bounds,
+  session user reloading, security headers, SQL placeholder parsing, and
+  credential redaction. Remaining limitations (no server-side session
+  revocation, no built-in CSP or access log, no login rate limiting) are list
+  candidates for future releases; report suspected issues through the process
   above.
