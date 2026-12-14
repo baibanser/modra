@@ -160,7 +160,7 @@ func hasProductionGo(dir string) (bool, error) {
 }
 
 func readModulePath(goModPath string) (string, error) {
-	data, err := os.ReadFile(goModPath)
+	data, err := os.ReadFile(goModPath) //nolint:gosec // path is a local repository scan target
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", fmt.Errorf("contract: scan requires go.mod in %s", filepath.Dir(goModPath))

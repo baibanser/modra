@@ -152,6 +152,64 @@ func TestSessionGuard(t *testing.T) {
 	}
 }
 
+func TestSessionGuardUserLoader(t *testing.T) {
+	ctx := context.Background()
+	sess := newFakeSession()
+	c := contextWithSession(sess)
+	base := auth.NewSessionGuard()
+	if err := base.Login(ctx, c, &auth.User{ID: "u1", Roles: []string{"admin"}}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+
+	roles := []string{"member"}
+	guard := auth.NewSessionGuard(auth.WithUserLoader(func(_ context.Context, id string) (*auth.User, error) {
+		if id != "u1" {
+			return nil, auth.ErrUnauthenticated
+		}
+		return &auth.User{ID: id, Roles: append([]string(nil), roles...)}, nil
+	}))
+	got, err := guard.Authenticate(ctx, c)
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	if got.HasRole("admin") || !got.HasRole("member") {
+		t.Fatalf("fresh roles = %#v", got.Roles)
+	}
+	roles = []string{"owner"}
+	got, err = guard.Authenticate(ctx, c)
+	if err != nil || !got.HasRole("owner") || got.HasRole("member") {
+		t.Fatalf("updated roles = %#v, %v", got, err)
+	}
+
+	deleted := auth.NewSessionGuard(auth.WithUserLoader(func(context.Context, string) (*auth.User, error) {
+		return nil, nil
+	}))
+	if _, err := deleted.Authenticate(ctx, c); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("deleted user err = %v", err)
+	}
+
+	denied := auth.NewSessionGuard(auth.WithUserLoader(func(context.Context, string) (*auth.User, error) {
+		return nil, fmt.Errorf("revoked: %w", auth.ErrUnauthenticated)
+	}))
+	if _, err := denied.Authenticate(ctx, c); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("wrapped unauthenticated err = %v", err)
+	}
+
+	failure := errors.New("user store down")
+	broken := auth.NewSessionGuard(auth.WithUserLoader(func(context.Context, string) (*auth.User, error) {
+		return nil, failure
+	}))
+	if _, err := broken.Authenticate(ctx, c); !errors.Is(err, failure) || errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("loader failure err = %v", err)
+	}
+
+	// Without a loader the stored session user remains authoritative.
+	got, err = base.Authenticate(ctx, c)
+	if err != nil || !got.HasRole("admin") {
+		t.Fatalf("base Authenticate = %#v, %v", got, err)
+	}
+}
+
 func TestSessionGuardMiddlewareIntegration(t *testing.T) {
 	sm, err := session.New(session.Config{
 		Key:        []byte("0123456789abcdef0123456789abcdef"),

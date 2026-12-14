@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/baibanser/modra/database/raw"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Op is a whitelisted comparison operator.

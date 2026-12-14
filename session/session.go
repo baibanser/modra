@@ -119,6 +119,7 @@ func (m *Manager) save(w http.ResponseWriter, s *Session) error {
 		return nil
 	}
 	if s.destroyed {
+		//nolint:gosec // Secure is application-configured; HttpOnly and SameSite are always set.
 		http.SetCookie(w, &http.Cookie{
 			Name:     m.cfg.CookieName,
 			Value:    "",
@@ -148,6 +149,7 @@ func (m *Manager) save(w http.ResponseWriter, s *Session) error {
 		return fmt.Errorf("session: cookie too large (%d bytes)", len(value))
 	}
 
+	//nolint:gosec // Secure is application-configured; HttpOnly and SameSite are always set.
 	http.SetCookie(w, &http.Cookie{
 		Name:     m.cfg.CookieName,
 		Value:    value,

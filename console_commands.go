@@ -289,7 +289,7 @@ func (a *App) runAPIDump(_ context.Context, inv *console.Invocation) error {
 		return err
 	}
 	if inv.Bool("check") {
-		existing, err := os.ReadFile(outPath)
+		existing, err := os.ReadFile(outPath) //nolint:gosec // local CLI manifest path.
 		if err != nil {
 			if os.IsNotExist(err) {
 				return fmt.Errorf("modra: manifest %s not found; run api:dump", outPath)
@@ -428,7 +428,7 @@ func (a *App) checkAPI(root, outPath, basePath string) ([]string, []string) {
 	var issues []string
 	var notes []string
 	rulesManifest := generatedManifest
-	existing, readErr := os.ReadFile(outPath)
+	existing, readErr := os.ReadFile(outPath) //nolint:gosec // local CLI manifest path.
 	switch {
 	case readErr == nil:
 		stored, decodeErr := manifest.Decode(existing)
@@ -464,7 +464,7 @@ func (a *App) checkAPI(root, outPath, basePath string) ([]string, []string) {
 }
 
 func checkAPICompatibility(basePath string, current *manifest.API) ([]string, []string) {
-	data, err := os.ReadFile(basePath)
+	data, err := os.ReadFile(basePath) //nolint:gosec // local CLI baseline path.
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []string{fmt.Sprintf("baseline manifest %s not found", basePath)}, nil
@@ -643,7 +643,7 @@ func writeJSON(out io.Writer, v any) error {
 
 func writeManifestFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("modra: create manifest directory: %w", err)
 	}
 	tmp, err := os.CreateTemp(dir, ".modra-api-*.tmp")

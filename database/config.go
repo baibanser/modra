@@ -69,7 +69,8 @@ func Open(ctx context.Context, cfg Config) (*DB, error) {
 
 	poolCfg, err := pgxpool.ParseConfig(cfg.DSN)
 	if err != nil {
-		return nil, fmt.Errorf("database: parse DSN: %w", err)
+		// The parser error may echo the DSN, including credentials.
+		return nil, fmt.Errorf("database: parse DSN: invalid configuration")
 	}
 	poolCfg.MaxConns = cfg.MaxConns
 	poolCfg.MinConns = cfg.MinConns

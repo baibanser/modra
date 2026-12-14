@@ -581,6 +581,17 @@ func (a *App) shutdown(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+func newHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+}
+
 // RunHTTP serves the App until ctx is canceled or the server fails.
 func (a *App) RunHTTP(ctx context.Context, addr string) error {
 	if ctx == nil {
@@ -590,11 +601,7 @@ func (a *App) RunHTTP(ctx context.Context, addr string) error {
 		return err
 	}
 
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           a.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+	srv := newHTTPServer(addr, a.Handler())
 	a.mu.Lock()
 	a.server = srv
 	a.mu.Unlock()

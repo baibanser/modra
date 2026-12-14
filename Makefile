@@ -1,10 +1,11 @@
-.PHONY: test test-db race vet fmt fmt-check build lint contract-check compat-check coverage coverage-check bench fuzz-smoke ci run blog multi web
+.PHONY: test test-db race vet fmt fmt-check build lint contract-check compat-check coverage coverage-check bench fuzz-smoke vuln ci run blog multi web
 
 TEST_DSN ?= postgres://root:root@127.0.0.1:5432/postgres?sslmode=disable
 # Measured with PostgreSQL in v0.7: 79.0%. The gate leaves a small margin.
 COVERAGE_MIN ?= 75.0
 FUZZ_TIME ?= 3s
 GOLANGCI_LINT ?= golangci-lint
+GOVULNCHECK_VERSION ?= v1.11.0
 BENCH_PKGS := ./routing ./validation ./scheduler ./database ./web
 
 test:
@@ -53,6 +54,10 @@ fuzz-smoke:
 	go test -run '^$$' -fuzz '^FuzzParseRules$$' -fuzztime=$(FUZZ_TIME) ./validation
 	go test -run '^$$' -fuzz '^FuzzNext$$' -fuzztime=$(FUZZ_TIME) ./scheduler
 	go test -run '^$$' -fuzz '^FuzzRunArgs$$' -fuzztime=$(FUZZ_TIME) ./console
+	go test -run '^$$' -fuzz '^FuzzRebind$$' -fuzztime=$(FUZZ_TIME) ./database
+
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 ci: fmt-check vet build contract-check compat-check lint test coverage coverage-check fuzz-smoke
 

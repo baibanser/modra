@@ -11,7 +11,11 @@ import (
 	"github.com/baibanser/modra/web"
 )
 
-const csrfKey = "_csrf"
+const (
+	csrfKey         = "_csrf"
+	maxCSRFFormBody = 1 << 20
+	bearerPrefix    = "Bearer "
+)
 
 // CSRFToken returns the session CSRF token, generating one if needed.
 func CSRFToken(s web.Session) (string, error) {
@@ -38,7 +42,7 @@ func CSRFMiddleware() web.Middleware {
 			case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
 				return next(c)
 			}
-			if strings.HasPrefix(strings.ToLower(c.Header("Authorization")), "bearer ") {
+			if hasBearerToken(c.Header("Authorization")) {
 				return next(c)
 			}
 
@@ -53,7 +57,19 @@ func CSRFMiddleware() web.Middleware {
 
 			token := c.Header("X-CSRF-Token")
 			if token == "" {
-				_ = c.Request().ParseForm()
+				if c.Request().ContentLength > maxCSRFFormBody {
+					return web.Errorf(http.StatusRequestEntityTooLarge, "payload_too_large", "request body exceeds %d bytes", maxCSRFFormBody)
+				}
+				if c.Request().Body != nil {
+					c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, maxCSRFFormBody)
+				}
+				if err := c.Request().ParseForm(); err != nil {
+					var maxErr *http.MaxBytesError
+					if errors.As(err, &maxErr) {
+						return web.Errorf(http.StatusRequestEntityTooLarge, "payload_too_large", "request body exceeds %d bytes", maxCSRFFormBody)
+					}
+					return web.Errorf(http.StatusBadRequest, "invalid_form", "invalid form body")
+				}
 				token = c.Request().FormValue("_csrf")
 			}
 			if subtle.ConstantTimeCompare([]byte(token), []byte(expected)) != 1 {
@@ -62,4 +78,11 @@ func CSRFMiddleware() web.Middleware {
 			return next(c)
 		}
 	}
+}
+
+func hasBearerToken(header string) bool {
+	if len(header) <= len(bearerPrefix) || !strings.EqualFold(header[:len(bearerPrefix)], bearerPrefix) {
+		return false
+	}
+	return strings.TrimSpace(header[len(bearerPrefix):]) != ""
 }

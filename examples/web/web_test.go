@@ -16,6 +16,7 @@ import (
 	"github.com/baibanser/modra/testkit"
 	"github.com/baibanser/modra/validation"
 	"github.com/baibanser/modra/view"
+	"github.com/baibanser/modra/web"
 )
 
 var csrfPattern = regexp.MustCompile(`name="_csrf" value="([^"]+)"`)
@@ -40,7 +41,7 @@ func setupWeb(t *testing.T) (*httptest.Server, *http.Client) {
 		testkit.WithAppOptions(
 			modra.Validator(validation.New()),
 			modra.Renderer(engine),
-			modra.Middleware(mgr.Middleware(), session.CSRFMiddleware()),
+			modra.Middleware(web.SecurityHeaders(), mgr.Middleware(), session.CSRFMiddleware()),
 		),
 	)
 	srv := httptest.NewServer(app.Handler())
@@ -53,6 +54,29 @@ func setupWeb(t *testing.T) (*httptest.Server, *http.Client) {
 	client := srv.Client()
 	client.Jar = jar
 	return srv, client
+}
+
+func TestSessionKeyRequiresEnvironment(t *testing.T) {
+	t.Setenv("SESSION_KEY", "")
+	if _, err := sessionKey(); err == nil || !strings.Contains(err.Error(), "SESSION_KEY is not set") {
+		t.Fatalf("missing SESSION_KEY err = %v", err)
+	}
+	t.Setenv("SESSION_KEY", strings.Repeat("ab", 32))
+	key, err := sessionKey()
+	if err != nil || len(key) != 32 {
+		t.Fatalf("valid SESSION_KEY = %x, %v", key, err)
+	}
+}
+
+func TestSecurityHeadersOnLoginPage(t *testing.T) {
+	srv, client := setupWeb(t)
+	resp, _ := getBody(t, client, srv.URL+"/login")
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q", got)
+	}
+	if got := resp.Header.Get("X-Frame-Options"); got != "DENY" {
+		t.Fatalf("X-Frame-Options = %q", got)
+	}
 }
 
 func getBody(t *testing.T, client *http.Client, url string) (*http.Response, string) {

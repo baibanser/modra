@@ -44,6 +44,7 @@ func NewLocal(dir string, opts ...LocalOption) (*Local, error) {
 	if err != nil {
 		return nil, fmt.Errorf("storage: resolve root: %w", err)
 	}
+	//nolint:gosec // public stored files are served from this directory.
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, fmt.Errorf("storage: create root: %w", err)
 	}
@@ -89,7 +90,7 @@ func (l *Local) Put(ctx context.Context, p string, r io.Reader) error {
 	rel := filepath.FromSlash(clean)
 	dir := filepath.Dir(rel)
 	if dir != "." {
-		if err := l.root.MkdirAll(dir, 0o755); err != nil {
+		if err := l.root.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // public stored files are served from this directory.
 			return fmt.Errorf("storage: create directory: %w", err)
 		}
 	}

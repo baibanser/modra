@@ -15,6 +15,7 @@ import (
 	"github.com/baibanser/modra/session"
 	"github.com/baibanser/modra/validation"
 	"github.com/baibanser/modra/view"
+	"github.com/baibanser/modra/web"
 )
 
 func main() {
@@ -29,7 +30,7 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	key, err := sessionKey(logger)
+	key, err := sessionKey()
 	if err != nil {
 		return err
 	}
@@ -51,7 +52,7 @@ func run(logger *slog.Logger) error {
 		modra.Modules(newModule()),
 		modra.Validator(validation.New()),
 		modra.Renderer(engine),
-		modra.Middleware(mgr.Middleware(), session.CSRFMiddleware()),
+		modra.Middleware(web.SecurityHeaders(), mgr.Middleware(), session.CSRFMiddleware()),
 		modra.Logger(logger),
 	)
 	if err := app.Configure(ctx); err != nil {
@@ -69,11 +70,10 @@ func run(logger *slog.Logger) error {
 	return app.RunHTTP(ctx, ":8080")
 }
 
-func sessionKey(logger *slog.Logger) ([]byte, error) {
+func sessionKey() ([]byte, error) {
 	raw := os.Getenv("SESSION_KEY")
 	if raw == "" {
-		logger.Warn("SESSION_KEY is not set; using development key")
-		return []byte("0123456789abcdef0123456789abcdef"), nil
+		return nil, errors.New("SESSION_KEY is not set; generate one with: openssl rand -hex 32")
 	}
 	if b, err := hex.DecodeString(raw); err == nil && len(b) == 32 {
 		return b, nil

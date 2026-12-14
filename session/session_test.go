@@ -174,6 +174,40 @@ func TestCSRFMiddleware(t *testing.T) {
 	if err := h(c); err != nil {
 		t.Fatalf("bearer skip: %v", err)
 	}
+
+	c, _ = newCtx(http.MethodPost, "", "")
+	c.Request().Header.Set("Authorization", "Bearer ")
+	if err := h(c); err == nil {
+		t.Fatal("empty bearer token skipped CSRF")
+	}
+
+	c, _ = newCtx(http.MethodPost, "", "")
+	c.Request().Header.Set("Authorization", "Basic x")
+	if err := h(c); err == nil {
+		t.Fatal("non-bearer authorization skipped CSRF")
+	}
+}
+
+func TestCSRFMiddlewareRejectsOversizedForm(t *testing.T) {
+	m := testManager(t)
+	s := newSession(m)
+	_, _ = CSRFToken(s)
+	h := CSRFMiddleware()(func(c *web.Context) error {
+		return c.String(http.StatusOK, "ok")
+	})
+
+	body := "_csrf=" + strings.Repeat("a", maxCSRFFormBody)
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	c := web.NewContext(rec, req)
+	c.SetSession(s)
+
+	err := h(c)
+	var he *web.HTTPError
+	if !errors.As(err, &he) || he.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized form error = %v", err)
+	}
 }
 
 func TestDestroySetsExpiredCookie(t *testing.T) {

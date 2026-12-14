@@ -34,7 +34,7 @@ func RenderAgentsBlock(version string, packages []string) string {
 // CheckAgents verifies that file exists and contains exactly one managed block
 // matching expectedBlock (which includes markers and has no trailing newline).
 func CheckAgents(file, expectedBlock string) []string {
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) //nolint:gosec // path is a local CLI/test argument, not remote input
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []string{fmt.Sprintf("agents file %s not found", file)}

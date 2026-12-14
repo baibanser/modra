@@ -408,7 +408,7 @@
           {
             "name": "SessionGuard",
             "kind": "type",
-            "signature": "type SessionGuard struct {\n\tkey string\n}",
+            "signature": "type SessionGuard struct {\n\tkey    string\n\tloader UserLoader\n}",
             "stability": "provisional"
           },
           {
@@ -466,6 +466,12 @@
             "stability": "provisional"
           },
           {
+            "name": "UserLoader",
+            "kind": "type",
+            "signature": "type UserLoader func(ctx context.Context, id string) (*User, error)",
+            "stability": "provisional"
+          },
+          {
             "name": "VerifyPassword",
             "kind": "func",
             "signature": "func VerifyPassword(hash, password string) (bool, error)",
@@ -475,6 +481,12 @@
             "name": "WithSessionKey",
             "kind": "func",
             "signature": "func WithSessionKey(key string) SessionOption",
+            "stability": "provisional"
+          },
+          {
+            "name": "WithUserLoader",
+            "kind": "func",
+            "signature": "func WithUserLoader(loader UserLoader) SessionOption",
             "stability": "provisional"
           }
         ]
@@ -3353,6 +3365,12 @@
             "name": "RouteInfo",
             "kind": "type",
             "signature": "type RouteInfo struct {\n\tModule string\n\tName   string\n\tParams map[string]string\n}",
+            "stability": "frozen"
+          },
+          {
+            "name": "SecurityHeaders",
+            "kind": "func",
+            "signature": "func SecurityHeaders() Middleware",
             "stability": "frozen"
           },
           {

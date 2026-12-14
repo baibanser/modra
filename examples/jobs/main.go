@@ -156,7 +156,7 @@ func main() {
 
 	dsn := os.Getenv("MODRA_DB_DSN")
 	if dsn == "" {
-		dsn = "postgres://root:root@127.0.0.1:5432/postgres?sslmode=disable"
+		dsn = "postgres://root:root@127.0.0.1:5432/postgres?sslmode=disable" //nolint:gosec // local development default; override with MODRA_DB_DSN.
 	}
 	db, err := database.Open(ctx, database.Config{DSN: dsn})
 	if err != nil {

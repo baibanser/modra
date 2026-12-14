@@ -280,8 +280,9 @@ func Run(ctx context.Context, cmd Command, args []string, out io.Writer) error {
 						if i+1 >= len(args) {
 							return fmt.Errorf("console: %s: option --%s requires a value", cmd.Name, name)
 						}
-						i++
-						value = args[i]
+						next := i + 1
+						value = args[next] //nolint:gosec // next is bounds-checked above.
+						i = next
 					}
 					inv.options[name] = value
 				}

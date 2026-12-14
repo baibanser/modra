@@ -79,6 +79,11 @@ func Current(c *web.Context) *User {
 	return user
 }
 
+// UserLoader resolves the current user record for a session user ID. Return
+// ErrUnauthenticated (or a nil user) when the user no longer exists; other
+// errors are propagated as internal failures.
+type UserLoader func(ctx context.Context, id string) (*User, error)
+
 // SessionOption configures a SessionGuard.
 type SessionOption func(*SessionGuard)
 
@@ -91,9 +96,20 @@ func WithSessionKey(key string) SessionOption {
 	}
 }
 
+// WithUserLoader makes SessionGuard reload the user by ID on every request so
+// role and claim changes take effect without waiting for the session to expire.
+func WithUserLoader(loader UserLoader) SessionOption {
+	return func(g *SessionGuard) {
+		if loader != nil {
+			g.loader = loader
+		}
+	}
+}
+
 // SessionGuard authenticates users from the request session.
 type SessionGuard struct {
-	key string
+	key    string
+	loader UserLoader
 }
 
 // NewSessionGuard creates a session-backed guard using the "auth.user" key.
@@ -123,6 +139,19 @@ func (g *SessionGuard) Authenticate(ctx context.Context, c *web.Context) (*User,
 	user, err := decodeUser(raw)
 	if err != nil {
 		return nil, ErrUnauthenticated
+	}
+	if g.loader != nil {
+		fresh, err := g.loader(ctx, user.ID)
+		if err != nil {
+			if errors.Is(err, ErrUnauthenticated) {
+				return nil, ErrUnauthenticated
+			}
+			return nil, err
+		}
+		if fresh == nil || strings.TrimSpace(fresh.ID) == "" {
+			return nil, ErrUnauthenticated
+		}
+		return cloneUser(fresh), nil
 	}
 	return user, nil
 }

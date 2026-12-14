@@ -17,7 +17,7 @@ func RequestID() Middleware {
 	return func(next Handler) Handler {
 		return func(c *Context) error {
 			id := c.r.Header.Get("X-Request-ID")
-			if id == "" {
+			if !validRequestID(id) {
 				id = newRequestID()
 			}
 			c.requestID = id
@@ -27,12 +27,41 @@ func RequestID() Middleware {
 	}
 }
 
+func validRequestID(id string) bool {
+	if len(id) == 0 || len(id) > 128 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '.', c == '_', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func newRequestID() string {
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err == nil {
 		return hex.EncodeToString(b[:])
 	}
 	return strconv.FormatInt(time.Now().UnixNano(), 16)
+}
+
+// SecurityHeaders sets conservative security response headers. It is opt-in:
+// apply it in the application's middleware chain. Content-Security-Policy is
+// intentionally not set because applications control their script/style policy.
+func SecurityHeaders() Middleware {
+	return func(next Handler) Handler {
+		return func(c *Context) error {
+			c.SetHeader("X-Content-Type-Options", "nosniff")
+			c.SetHeader("Referrer-Policy", "strict-origin-when-cross-origin")
+			c.SetHeader("X-Frame-Options", "DENY")
+			return next(c)
+		}
+	}
 }
 
 // ErrorHandler maps returned errors to JSON error responses.
