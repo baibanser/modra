@@ -214,4 +214,33 @@ func TestScanAPIRepository(t *testing.T) {
 	if got := stabilityFor("example.com/app"); got != "provisional" {
 		t.Fatalf("unknown stability = %q", got)
 	}
+	var migrationPkg *APIPackage
+	for i := range api.Packages {
+		if api.Packages[i].Path == "github.com/modra-framework/modra/database/migration" {
+			migrationPkg = &api.Packages[i]
+			break
+		}
+	}
+	if migrationPkg == nil {
+		t.Fatal("migration package missing from repository scan")
+	}
+	stabilities := make(map[string]string)
+	for _, sym := range migrationPkg.Symbols {
+		stabilities[sym.Name] = sym.Stability
+	}
+	if stabilities["Runner.Down"] != "provisional" || stabilities["RunCLI"] != "provisional" {
+		t.Fatalf("migration overrides = %#v", stabilities)
+	}
+	if stabilities["Runner.Up"] != "frozen" || stabilities["Source"] != "frozen" {
+		t.Fatalf("migration frozen symbols = %#v", stabilities)
+	}
+	packages := PublicPackages()
+	if len(packages) != 18 {
+		t.Fatalf("public packages = %d: %#v", len(packages), packages)
+	}
+	for i := 1; i < len(packages); i++ {
+		if packages[i-1] >= packages[i] {
+			t.Fatalf("PublicPackages not sorted: %#v", packages)
+		}
+	}
 }

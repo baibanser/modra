@@ -14,6 +14,7 @@ import (
 
 	"github.com/modra-framework/modra/console"
 	"github.com/modra-framework/modra/database/migration"
+	"github.com/modra-framework/modra/internal/contract"
 	"github.com/modra-framework/modra/internal/manifest"
 )
 
@@ -36,6 +37,37 @@ type routeListEntry struct {
 	Middleware []string `json:"middleware"`
 }
 
+type aiContext struct {
+	Schema    string     `json:"schema"`
+	Framework string     `json:"framework"`
+	Modules   []aiModule `json:"modules"`
+}
+
+type aiModule struct {
+	Name       string                          `json:"name"`
+	Prefix     string                          `json:"prefix"`
+	Exposed    bool                            `json:"exposed"`
+	DependsOn  []string                        `json:"dependsOn"`
+	Routes     []aiRoute                       `json:"routes"`
+	Config     map[string]manifest.ConfigField `json:"config,omitempty"`
+	Migrations []aiMigration                   `json:"migrations"`
+	Commands   []string                        `json:"commands,omitempty"`
+}
+
+type aiRoute struct {
+	Method     string   `json:"method"`
+	Path       string   `json:"path"`
+	Name       string   `json:"name"`
+	Handler    string   `json:"handler"`
+	Middleware []string `json:"middleware,omitempty"`
+}
+
+type aiMigration struct {
+	Module string `json:"module"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
 func (a *App) builtinCommands() []console.Command {
 	return []console.Command{
 		{
@@ -49,14 +81,23 @@ func (a *App) builtinCommands() []console.Command {
 			Run: a.runAPIDump,
 		},
 		{
+			Name:        "ai:context",
+			Description: "Print machine-readable project context for AI tools",
+			Options: []console.Option{
+				{Name: "json", Kind: console.OptionBool, Description: "print JSON output (the default)"},
+			},
+			Run: a.runAIContext,
+		},
+		{
 			Name:        "check",
-			Description: "Validate modules or the API manifest",
+			Description: "Validate modules, package boundaries, the API manifest, or AGENTS.md",
 			Arguments: []console.Argument{
-				{Name: "target", Description: "modules or api (default: both)"},
+				{Name: "target", Description: "modules, packages, api, or agents (default: modules, packages, api)"},
 			},
 			Options: []console.Option{
 				{Name: "out", Kind: console.OptionString, Default: "modra.api.json", Description: "manifest path used by check api"},
-				{Name: "root", Kind: console.OptionString, Default: ".", Description: "root directory for public API scan"},
+				{Name: "root", Kind: console.OptionString, Default: ".", Description: "root directory for package and API scans"},
+				{Name: "file", Kind: console.OptionString, Default: "AGENTS.md", Description: "agents file used by check agents"},
 			},
 			Run: a.runCheck,
 		},
@@ -262,9 +303,9 @@ func (a *App) runAPIDump(_ context.Context, inv *console.Invocation) error {
 func (a *App) runCheck(_ context.Context, inv *console.Invocation) error {
 	target := inv.Arg("target")
 	switch target {
-	case "", "modules", "api":
+	case "", "modules", "packages", "api", "agents":
 	default:
-		return fmt.Errorf("modra: check: unknown target %q (want modules or api)", target)
+		return fmt.Errorf("modra: check: unknown target %q (want modules, packages, api, or agents)", target)
 	}
 	root := inv.Option("root")
 	if root == "" {
@@ -274,24 +315,39 @@ func (a *App) runCheck(_ context.Context, inv *console.Invocation) error {
 	if outPath == "" {
 		outPath = "modra.api.json"
 	}
+	agentsFile := inv.Option("file")
+	if agentsFile == "" {
+		agentsFile = "AGENTS.md"
+	}
 
 	var issues []string
-	ok := make([]string, 0, 2)
-	if target == "" || target == "modules" {
-		found := a.checkModules()
+	ok := make([]string, 0, 4)
+	runTarget := func(name string, check func() []string) {
+		found := check()
 		if len(found) > 0 {
 			issues = append(issues, found...)
-		} else {
-			ok = append(ok, "check modules: ok")
+			return
 		}
+		ok = append(ok, "check "+name+": ok")
+	}
+
+	if target == "" || target == "modules" {
+		runTarget("modules", a.checkModules)
+	}
+	if target == "" || target == "packages" {
+		runTarget("packages", func() []string {
+			found, err := contract.CheckPackages(root)
+			if err != nil {
+				return []string{err.Error()}
+			}
+			return found
+		})
 	}
 	if target == "" || target == "api" {
-		found := a.checkAPI(root, outPath)
-		if len(found) > 0 {
-			issues = append(issues, found...)
-		} else {
-			ok = append(ok, "check api: ok")
-		}
+		runTarget("api", func() []string { return a.checkAPI(root, outPath) })
+	}
+	if target == "agents" {
+		runTarget("agents", func() []string { return a.checkAgents(root, agentsFile) })
 	}
 	if len(issues) > 0 {
 		return fmt.Errorf("check failed: %s", strings.Join(issues, "; "))
@@ -333,35 +389,151 @@ func (a *App) checkModules() []string {
 	return issues
 }
 
+func (a *App) checkAgents(root, file string) []string {
+	api, err := manifest.ScanAPI(root)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var packages []string
+	if api != nil {
+		for _, pkg := range api.Packages {
+			packages = append(packages, pkg.Path)
+		}
+	}
+	return contract.CheckAgents(file, contract.RenderAgentsBlock(Version, packages))
+}
+
 func (a *App) checkAPI(root, outPath string) []string {
-	data, err := a.buildManifest(root)
+	generatedManifest, data, err := a.buildManifestData(root)
 	if err != nil {
 		return []string{err.Error()}
 	}
 	var issues []string
-	existing, err := os.ReadFile(outPath)
+	rulesManifest := generatedManifest
+	existing, readErr := os.ReadFile(outPath)
 	switch {
-	case err == nil:
+	case readErr == nil:
+		stored, decodeErr := manifest.Decode(existing)
+		if decodeErr != nil {
+			issues = append(issues, fmt.Sprintf("manifest %s: %v", outPath, decodeErr))
+		} else {
+			rulesManifest = stored
+		}
 		if !bytes.Equal(existing, data) {
 			issues = append(issues, fmt.Sprintf("manifest %s is out of date; run api:dump", outPath))
 		}
-	case os.IsNotExist(err):
+	case os.IsNotExist(readErr):
+		issues = append(issues, fmt.Sprintf("manifest %s not found; run api:dump", outPath))
 	default:
-		issues = append(issues, fmt.Sprintf("read manifest %s: %v", outPath, err))
+		issues = append(issues, fmt.Sprintf("read manifest %s: %v", outPath, readErr))
+	}
+	if apiIssues, err := contract.CheckAPIRules(root, rulesManifest); err != nil {
+		issues = append(issues, err.Error())
+	} else {
+		issues = append(issues, apiIssues...)
+	}
+	if exampleIssues, err := contract.CheckExamples(root); err != nil {
+		issues = append(issues, err.Error())
+	} else {
+		issues = append(issues, exampleIssues...)
 	}
 	return issues
 }
 
+func (a *App) runAIContext(ctx context.Context, inv *console.Invocation) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	base, err := manifest.Build(Version, a.Modules(), a.Router().Routes(), nil)
+	if err != nil {
+		return err
+	}
+	var sources []migration.Source
+	hasMigrations := false
+	for _, m := range a.Modules() {
+		for _, src := range m.MigrationSources() {
+			sources = append(sources, src)
+			if len(src.Migrations) > 0 {
+				hasMigrations = true
+			}
+		}
+	}
+	statuses := make(map[string]string)
+	if db := a.DB(); db != nil && hasMigrations {
+		report, err := migration.NewRunner(db).Status(ctx, sources...)
+		if err != nil {
+			return err
+		}
+		for _, st := range report {
+			status := "pending"
+			switch {
+			case st.Dirty:
+				status = "dirty"
+			case st.Applied:
+				status = "applied"
+			}
+			statuses[st.Module+"\x00"+st.Name] = status
+		}
+	}
+
+	out := aiContext{
+		Schema:    "modra.context/v1",
+		Framework: Version,
+		Modules:   make([]aiModule, 0, len(base.Modules)),
+	}
+	for _, mm := range base.Modules {
+		item := aiModule{
+			Name:       mm.Name,
+			Prefix:     mm.Prefix,
+			Exposed:    mm.Exposed,
+			DependsOn:  nonNilStrings(mm.DependsOn),
+			Routes:     make([]aiRoute, 0, len(mm.Routes)),
+			Migrations: make([]aiMigration, 0, len(mm.Migrations)),
+			Commands:   nonNilStrings(mm.Commands),
+		}
+		if len(mm.Config) > 0 {
+			item.Config = mm.Config
+		}
+		for _, rt := range mm.Routes {
+			item.Routes = append(item.Routes, aiRoute{
+				Method:     rt.Method,
+				Path:       rt.Path,
+				Name:       rt.Name,
+				Handler:    rt.Handler,
+				Middleware: append([]string(nil), rt.Middleware...),
+			})
+		}
+		for _, name := range mm.Migrations {
+			status := statuses[mm.Name+"\x00"+name]
+			if status == "" {
+				status = "unknown"
+			}
+			item.Migrations = append(item.Migrations, aiMigration{Module: mm.Name, Name: name, Status: status})
+		}
+		out.Modules = append(out.Modules, item)
+	}
+	return writeJSON(inv.Out(), out)
+}
+
 func (a *App) buildManifest(root string) ([]byte, error) {
+	_, data, err := a.buildManifestData(root)
+	return data, err
+}
+
+func (a *App) buildManifestData(root string) (*manifest.Manifest, []byte, error) {
 	api, err := manifest.ScanAPI(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	m, err := manifest.Build(Version, a.Modules(), a.Router().Routes(), api)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return manifest.Encode(m)
+	data, err := manifest.Encode(m)
+	if err != nil {
+		return nil, nil, err
+	}
+	return m, data, nil
 }
 
 func (a *App) migrateCLI(ctx context.Context, out io.Writer, args []string) error {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 
 	"github.com/modra-framework/modra/module"
@@ -152,6 +153,28 @@ func Build(version string, modules []*module.Module, routes []routing.RouteInfo,
 		return nil, err
 	}
 	return m, nil
+}
+
+// Decode strictly decodes and validates a manifest. Unknown fields and trailing
+// JSON values are rejected.
+func Decode(data []byte) (*Manifest, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var m Manifest
+	if err := dec.Decode(&m); err != nil {
+		return nil, fmt.Errorf("manifest: decode: %w", err)
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, fmt.Errorf("manifest: decode: trailing JSON value")
+		}
+		return nil, fmt.Errorf("manifest: decode: %w", err)
+	}
+	if err := Validate(&m); err != nil {
+		return nil, err
+	}
+	return &m, nil
 }
 
 // Encode validates m and encodes it as deterministic indented JSON with a

@@ -1,5 +1,7 @@
 package manifest
 
+import "sort"
+
 const defaultStability = "provisional"
 
 // packageStability mirrors the stability table in API_CONVENTIONS.md and
@@ -30,4 +32,34 @@ func stabilityFor(importPath string) string {
 		return stability
 	}
 	return defaultStability
+}
+
+// symbolStability holds symbol-level overrides keyed by "importPath:symbolName".
+var symbolStability = map[string]string{
+	"github.com/modra-framework/modra/database/migration:Runner.Down": "provisional",
+	"github.com/modra-framework/modra/database/migration:RunCLI":      "provisional",
+}
+
+func stabilityForSymbol(importPath, name, fallback string) string {
+	if stability, ok := symbolStability[importPath+":"+name]; ok {
+		return stability
+	}
+	return fallback
+}
+
+// StabilityFor returns the expected stability for a package symbol, applying
+// package defaults and symbol-level overrides.
+func StabilityFor(importPath, symbolName string) string {
+	return stabilityForSymbol(importPath, symbolName, stabilityFor(importPath))
+}
+
+// PublicPackages returns the sorted import paths of the framework's public
+// packages (the same source of truth used for manifest stability).
+func PublicPackages() []string {
+	paths := make([]string, 0, len(packageStability))
+	for path := range packageStability {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths
 }

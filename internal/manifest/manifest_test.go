@@ -232,6 +232,38 @@ func TestBuildEmptyAndInvalid(t *testing.T) {
 	}
 }
 
+func TestDecode(t *testing.T) {
+	m, err := Build("v0.5c", nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	data, err := Encode(m)
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	decoded, err := Decode(data)
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if decoded.Schema != SchemaVersion || decoded.Framework != "v0.5c" || len(decoded.Modules) != 0 {
+		t.Fatalf("decoded = %#v", decoded)
+	}
+
+	bad := map[string]string{
+		"unknown field": `{"schema":"modra.modules/v1","framework":"v0.5c","modules":[],"extra":true}`,
+		"trailing json": `{"schema":"modra.modules/v1","framework":"v0.5c","modules":[]} {}`,
+		"invalid":       `{"schema":"bad","framework":"v0.5c","modules":[]}`,
+		"malformed":     `{`,
+	}
+	for name, input := range bad {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Decode([]byte(input)); err == nil {
+				t.Fatal("Decode succeeded")
+			}
+		})
+	}
+}
+
 func TestValidateRules(t *testing.T) {
 	valid := func() *Manifest {
 		return &Manifest{

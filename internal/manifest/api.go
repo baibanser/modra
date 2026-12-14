@@ -79,7 +79,7 @@ func ScanAPI(root string) (*API, error) {
 		if pkg == nil {
 			continue
 		}
-		symbols, err := packageSymbols(fset, pkg, stabilityFor(importPath))
+		symbols, err := packageSymbols(fset, pkg, importPath)
 		if err != nil {
 			return nil, fmt.Errorf("manifest: api package %s: %w", importPath, err)
 		}
@@ -162,7 +162,8 @@ func parsePublicPackage(fset *token.FileSet, dir string) (*ast.Package, error) {
 	return parsed[names[0]], nil
 }
 
-func packageSymbols(fset *token.FileSet, pkg *ast.Package, stability string) ([]APISymbol, error) {
+func packageSymbols(fset *token.FileSet, pkg *ast.Package, importPath string) ([]APISymbol, error) {
+	stability := stabilityFor(importPath)
 	fileNames := make([]string, 0, len(pkg.Files))
 	for name := range pkg.Files {
 		fileNames = append(fileNames, name)
@@ -194,7 +195,7 @@ func packageSymbols(fset *token.FileSet, pkg *ast.Package, stability string) ([]
 					if err != nil {
 						return nil, err
 					}
-					if err := add(APISymbol{Name: d.Name.Name, Kind: "func", Signature: sig, Stability: stability}, fileName); err != nil {
+					if err := add(APISymbol{Name: d.Name.Name, Kind: "func", Signature: sig, Stability: stabilityForSymbol(importPath, d.Name.Name, stability)}, fileName); err != nil {
 						return nil, err
 					}
 					continue
@@ -208,7 +209,7 @@ func packageSymbols(fset *token.FileSet, pkg *ast.Package, stability string) ([]
 					return nil, err
 				}
 				name := recv + "." + d.Name.Name
-				if err := add(APISymbol{Name: name, Kind: "method", Signature: sig, Stability: stability}, fileName); err != nil {
+				if err := add(APISymbol{Name: name, Kind: "method", Signature: sig, Stability: stabilityForSymbol(importPath, name, stability)}, fileName); err != nil {
 					return nil, err
 				}
 			case *ast.GenDecl:
@@ -227,7 +228,7 @@ func packageSymbols(fset *token.FileSet, pkg *ast.Package, stability string) ([]
 						if err != nil {
 							return nil, err
 						}
-						if err := add(APISymbol{Name: ts.Name.Name, Kind: kind, Signature: sig, Stability: stability}, fileName); err != nil {
+						if err := add(APISymbol{Name: ts.Name.Name, Kind: kind, Signature: sig, Stability: stabilityForSymbol(importPath, ts.Name.Name, stability)}, fileName); err != nil {
 							return nil, err
 						}
 					}
@@ -245,7 +246,7 @@ func packageSymbols(fset *token.FileSet, pkg *ast.Package, stability string) ([]
 							if !ident.IsExported() {
 								continue
 							}
-							if err := add(APISymbol{Name: ident.Name, Kind: kind, Stability: stability}, fileName); err != nil {
+							if err := add(APISymbol{Name: ident.Name, Kind: kind, Stability: stabilityForSymbol(importPath, ident.Name, stability)}, fileName); err != nil {
 								return nil, err
 							}
 						}

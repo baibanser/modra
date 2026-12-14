@@ -1208,7 +1208,7 @@
             "name": "RunCLI",
             "kind": "func",
             "signature": "func RunCLI(ctx context.Context, db *database.DB, sources []Source, args []string, out io.Writer) error",
-            "stability": "frozen"
+            "stability": "provisional"
           },
           {
             "name": "Runner",
@@ -1220,7 +1220,7 @@
             "name": "Runner.Down",
             "kind": "method",
             "signature": "func (r *Runner) Down(ctx context.Context, step int, sources ...Source) error",
-            "stability": "frozen"
+            "stability": "provisional"
           },
           {
             "name": "Runner.Status",

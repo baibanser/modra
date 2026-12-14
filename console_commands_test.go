@@ -19,7 +19,8 @@ import (
 )
 
 type cliAdminConfig struct {
-	PageSize int `json:"page_size" validate:"required" modra:"default=20"`
+	PageSize int    `json:"page_size" validate:"required" modra:"default=20"`
+	APIKey   string `json:"api_key" modra:"secret;default=should-not-leak"`
 }
 
 func cliHomeHandler(c *web.Context) error  { return c.String(http.StatusOK, "home") }
@@ -232,6 +233,19 @@ func apiRootFixture(t *testing.T) string {
 	root := t.TempDir()
 	writeCLIFile(t, root, "go.mod", "module example.com/app\n\ngo 1.27\n")
 	writeCLIFile(t, root, "pkg/pkg.go", "package pkg\n\nfunc Exported(name string) string { return name }\n")
+	writeCLIFile(t, root, "pkg/pkg_test.go", `package pkg_test
+
+import (
+	"fmt"
+
+	"example.com/app/pkg"
+)
+
+func ExampleExported() {
+	fmt.Println(pkg.Exported("modra"))
+	// Output: modra
+}
+`)
 	return root
 }
 
@@ -359,8 +373,8 @@ func TestCLIAPIDumpAndCheck(t *testing.T) {
 		t.Fatalf("check api output = %q", buf.String())
 	}
 	buf.Reset()
-	if err := app.RunConsole(ctx, []string{"check", "api", "--out", missing, "--root", apiRoot}); err != nil {
-		t.Fatalf("check api missing manifest: %v", err)
+	if err := app.RunConsole(ctx, []string{"check", "api", "--out", missing, "--root", apiRoot}); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("check api missing manifest err = %v", err)
 	}
 }
 
@@ -379,11 +393,17 @@ func TestCLICheckModules(t *testing.T) {
 		t.Fatalf("check modules output = %q", buf.String())
 	}
 	buf.Reset()
+	if err := app.RunConsole(ctx, []string{"api:dump", "--out", manifestPath, "--root", emptyRoot}); err != nil {
+		t.Fatalf("prepare manifest: %v", err)
+	}
+	buf.Reset()
 	if err := app.RunConsole(ctx, []string{"check", "--root", emptyRoot, "--out", manifestPath}); err != nil {
 		t.Fatalf("check all: %v", err)
 	}
-	if !strings.Contains(buf.String(), "check modules: ok") || !strings.Contains(buf.String(), "check api: ok") {
-		t.Fatalf("check all output = %q", buf.String())
+	for _, want := range []string{"check modules: ok", "check packages: ok", "check api: ok"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Fatalf("check all output missing %q: %q", want, buf.String())
+		}
 	}
 	if err := app.RunConsole(ctx, []string{"check", "nope"}); err == nil || !strings.Contains(err.Error(), "unknown target") {
 		t.Fatalf("unknown target err = %v", err)
@@ -429,7 +449,7 @@ func TestCLIHelpAndBuiltins(t *testing.T) {
 	if err := app.RunConsole(ctx, nil); err != nil {
 		t.Fatalf("list commands: %v", err)
 	}
-	for _, name := range []string{"api:dump", "check", "help", "migrate", "migrate:rollback", "migrate:status", "module:list", "route:list"} {
+	for _, name := range []string{"ai:context", "api:dump", "check", "help", "migrate", "migrate:rollback", "migrate:status", "module:list", "route:list"} {
 		if !strings.Contains(buf.String(), name) {
 			t.Errorf("command list missing %q:\n%s", name, buf.String())
 		}
