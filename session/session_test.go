@@ -60,7 +60,11 @@ func TestTamperedCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := rec.Result().Cookies()[0]
-	cookie.Value = cookie.Value[:len(cookie.Value)-1] + "x"
+	tampered := byte('B')
+	if cookie.Value[0] == tampered {
+		tampered = 'C'
+	}
+	cookie.Value = string(tampered) + cookie.Value[1:]
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(cookie)
