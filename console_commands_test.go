@@ -28,7 +28,6 @@ type cliAdminConfig struct {
 
 func cliHomeHandler(c *web.Context) error  { return c.String(http.StatusOK, "home") }
 func cliUsersHandler(c *web.Context) error { return c.String(http.StatusOK, "users") }
-func cliPingHandler(c *web.Context) error  { return c.String(http.StatusOK, "pong") }
 
 func cliMiddleware(next web.Handler) web.Handler {
 	return func(c *web.Context) error { return next(c) }

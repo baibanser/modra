@@ -37,8 +37,8 @@ func RunCLI(ctx context.Context, db *database.DB, sources []Source, args []strin
 		if err := runner.Up(ctx, sources...); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "migrate: ok")
-		return nil
+		_, err := fmt.Fprintln(out, "migrate: ok")
+		return err
 	case "status":
 		return runStatus(ctx, runner, sources, args[1:], out)
 	case "rollback":
@@ -103,10 +103,14 @@ func runStatus(ctx context.Context, runner *Runner, sources []Source, args []str
 		return enc.Encode(entries)
 	}
 
-	fmt.Fprintln(out, "MODULE\tNAME\tAPPLIED\tDIRTY\tDRIFT\tBATCH\tAPPLIED_AT")
+	if _, err := fmt.Fprintln(out, "MODULE\tNAME\tAPPLIED\tDIRTY\tDRIFT\tBATCH\tAPPLIED_AT"); err != nil {
+		return err
+	}
 	for _, entry := range entries {
-		fmt.Fprintf(out, "%s\t%s\t%t\t%t\t%t\t%d\t%s\n",
-			entry.Module, entry.Name, entry.Applied, entry.Dirty, entry.Drift, entry.Batch, entry.AppliedAt)
+		if _, err := fmt.Fprintf(out, "%s\t%s\t%t\t%t\t%t\t%d\t%s\n",
+			entry.Module, entry.Name, entry.Applied, entry.Dirty, entry.Drift, entry.Batch, entry.AppliedAt); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -141,6 +145,6 @@ func runRollback(ctx context.Context, runner *Runner, sources []Source, args []s
 	if err := runner.Down(ctx, step, sources...); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "rollback: ok (step %d)\n", step)
-	return nil
+	_, err := fmt.Fprintf(out, "rollback: ok (step %d)\n", step)
+	return err
 }

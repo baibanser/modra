@@ -8,7 +8,7 @@ import (
 
 func scanRows(rows Rows, dest any) error {
 	rv := reflect.ValueOf(dest)
-	if rv.Kind() != reflect.Ptr || rv.IsNil() {
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return fmt.Errorf("database: Scan dest must be a non-nil pointer to slice")
 	}
 	slice := rv.Elem()
@@ -34,7 +34,7 @@ func scanRows(rows Rows, dest any) error {
 }
 
 func scanValue(rows Rows, elemType reflect.Type) (reflect.Value, error) {
-	if elemType.Kind() == reflect.Ptr {
+	if elemType.Kind() == reflect.Pointer {
 		inner := elemType.Elem()
 		if inner.Kind() != reflect.Struct {
 			return reflect.Value{}, fmt.Errorf("database: unsupported slice element %s", elemType)
@@ -77,12 +77,12 @@ func scanValue(rows Rows, elemType reflect.Type) (reflect.Value, error) {
 
 func scanOne(rows Rows, dest any) error {
 	rv := reflect.ValueOf(dest)
-	if rv.Kind() != reflect.Ptr || rv.IsNil() {
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return fmt.Errorf("database: First dest must be a non-nil pointer")
 	}
 	elem := rv.Elem()
 
-	if elem.Kind() == reflect.Ptr {
+	if elem.Kind() == reflect.Pointer {
 		if elem.Type().Elem().Kind() != reflect.Struct {
 			return fmt.Errorf("database: unsupported First dest %s", elem.Type())
 		}

@@ -1,4 +1,4 @@
 package modra
 
 // Version is the framework version written into generated manifests.
-const Version = "v0.6.0"
+const Version = "v0.7.0"

@@ -23,21 +23,41 @@ func apiFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	writeAPIFile(t, root, "go.mod", "module example.com/app\n\ngo 1.27\n")
+	nameTag := "`json:\"name\"`"
 	writeAPIFile(t, root, "app.go", `package app
 
 import "context"
 
-type Server struct{}
+type Base struct{}
+
+type Server struct {
+	Name string `+nameTag+`
+	addr string
+	*Base
+}
 
 func NewServer() *Server { return &Server{} }
 
 func (s *Server) Start(ctx context.Context) error { return nil }
 
+type Reader interface {
+	Read() error
+}
+
 type Store interface {
+	Reader
 	Get() (string, error)
 }
 
-const Max = 3
+type ID = string
+
+type Box[T any] struct {
+	Value T
+}
+
+const Max int = 3
+
+const Untyped = 4
 
 var ErrOops error
 
@@ -84,12 +104,17 @@ func TestScanAPIFixture(t *testing.T) {
 		byName[sym.Name] = sym
 	}
 	wantKinds := map[string]string{
+		"Base":         "type",
+		"Box":          "type",
 		"ErrOops":      "var",
+		"ID":           "type",
 		"Max":          "const",
 		"NewServer":    "func",
+		"Reader":       "interface",
 		"Server":       "type",
 		"Server.Start": "method",
 		"Store":        "interface",
+		"Untyped":      "const",
 	}
 	if len(byName) != len(wantKinds) {
 		t.Fatalf("symbols = %#v", rootPkg.Symbols)
@@ -112,11 +137,35 @@ func TestScanAPIFixture(t *testing.T) {
 	if sig := byName["Server.Start"].Signature; !strings.Contains(sig, "Start(ctx context.Context) error") {
 		t.Fatalf("Server.Start signature = %q", sig)
 	}
-	if !strings.HasPrefix(byName["Server"].Signature, "type Server") {
-		t.Fatalf("Server signature = %q", byName["Server"].Signature)
+	if sig := byName["Server"].Signature; !strings.HasPrefix(sig, "type Server") ||
+		!strings.Contains(sig, "Name string `json:\"name\"`") ||
+		!strings.Contains(sig, "addr string") ||
+		!strings.Contains(sig, "*Base") {
+		t.Fatalf("Server signature = %q", sig)
 	}
-	if byName["ErrOops"].Signature != "" || byName["Max"].Signature != "" {
-		t.Fatal("const/var should not have signatures")
+	if sig := byName["Store"].Signature; !strings.HasPrefix(sig, "type Store interface") ||
+		!strings.Contains(sig, "Reader") ||
+		!strings.Contains(sig, "Get() (string, error)") {
+		t.Fatalf("Store signature = %q", sig)
+	}
+	if sig := byName["Reader"].Signature; !strings.HasPrefix(sig, "type Reader interface") || !strings.Contains(sig, "Read() error") {
+		t.Fatalf("Reader signature = %q", sig)
+	}
+	if sig := byName["ID"].Signature; sig != "type ID = string" {
+		t.Fatalf("ID signature = %q", sig)
+	}
+	if sig := byName["Box"].Signature; !strings.HasPrefix(sig, "type Box[T any] struct") ||
+		!strings.Contains(sig, "Value T") {
+		t.Fatalf("Box signature = %q", sig)
+	}
+	if sig := byName["ErrOops"].Signature; sig != "var ErrOops error" {
+		t.Fatalf("ErrOops signature = %q", sig)
+	}
+	if sig := byName["Max"].Signature; sig != "const Max int" {
+		t.Fatalf("Max signature = %q", sig)
+	}
+	if sig := byName["Untyped"].Signature; sig != "" {
+		t.Fatalf("Untyped signature = %q", sig)
 	}
 	for _, hidden := range []string{"helper", "TestNotPublic", "ShouldNotAppear", "Excluded", "main"} {
 		if _, ok := byName[hidden]; ok {

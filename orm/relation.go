@@ -159,7 +159,7 @@ func groupBy(children reflect.Value, keyPath []int) map[string][]reflect.Value {
 	for i := 0; i < children.Len(); i++ {
 		child := children.Index(i)
 		value := child
-		if child.Kind() == reflect.Ptr {
+		if child.Kind() == reflect.Pointer {
 			if child.IsNil() {
 				continue
 			}
@@ -172,8 +172,8 @@ func groupBy(children reflect.Value, keyPath []int) map[string][]reflect.Value {
 }
 
 func setSingle(field reflect.Value, child reflect.Value) {
-	if field.Kind() == reflect.Ptr {
-		if child.Kind() == reflect.Ptr {
+	if field.Kind() == reflect.Pointer {
+		if child.Kind() == reflect.Pointer {
 			field.Set(child)
 			return
 		}
@@ -182,7 +182,7 @@ func setSingle(field reflect.Value, child reflect.Value) {
 		field.Set(ptr)
 		return
 	}
-	if child.Kind() == reflect.Ptr {
+	if child.Kind() == reflect.Pointer {
 		child = child.Elem()
 	}
 	field.Set(child)

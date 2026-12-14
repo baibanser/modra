@@ -19,11 +19,11 @@ func configSchema(target any) (map[string]ConfigField, error) {
 		return nil, nil
 	}
 	v := reflect.ValueOf(target)
-	if v.Kind() != reflect.Ptr || v.IsNil() {
+	if v.Kind() != reflect.Pointer || v.IsNil() {
 		return nil, fmt.Errorf("config target must be a non-nil pointer to struct")
 	}
 	t := v.Type().Elem()
-	for t.Kind() == reflect.Ptr {
+	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if t.Kind() != reflect.Struct {
@@ -46,7 +46,7 @@ func walkConfigStruct(t reflect.Type, prefix string, out map[string]ConfigField)
 			continue
 		}
 		base := f.Type
-		for base.Kind() == reflect.Ptr {
+		for base.Kind() == reflect.Pointer {
 			base = base.Elem()
 		}
 		jsonTag := f.Tag.Get("json")

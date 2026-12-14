@@ -44,7 +44,7 @@ func Config(target any) Option {
 			return
 		}
 		v := reflect.ValueOf(target)
-		if v.Kind() == reflect.Ptr && v.IsNil() {
+		if v.Kind() == reflect.Pointer && v.IsNil() {
 			return
 		}
 		m.configTarget = target

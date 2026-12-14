@@ -650,7 +650,7 @@ func (a *App) RunHTTP(ctx context.Context, addr string) error {
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer shutdownCancel()
 		_ = a.Shutdown(shutdownCtx)
-		<-errCh
+		<-errCh //nolint:errcheck // background failure is returned; drain the server result
 		return bgErr
 
 	case err := <-errCh:

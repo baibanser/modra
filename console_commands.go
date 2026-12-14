@@ -100,6 +100,7 @@ func (a *App) builtinCommands() []console.Command {
 				{Name: "out", Kind: console.OptionString, Default: "modra.api.json", Description: "manifest path used by check api"},
 				{Name: "root", Kind: console.OptionString, Default: ".", Description: "root directory for package and API scans"},
 				{Name: "file", Kind: console.OptionString, Default: "AGENTS.md", Description: "agents file used by check agents"},
+				{Name: "base", Kind: console.OptionString, Description: "baseline API manifest used by check api for compatibility checks"},
 			},
 			Run: a.runCheck,
 		},
@@ -327,41 +328,49 @@ func (a *App) runCheck(_ context.Context, inv *console.Invocation) error {
 	if agentsFile == "" {
 		agentsFile = "AGENTS.md"
 	}
+	basePath := inv.Option("base")
 
 	var issues []string
+	var notes []string
 	ok := make([]string, 0, 4)
-	runTarget := func(name string, check func() []string) {
-		found := check()
+	runTarget := func(name string, check func() ([]string, []string)) {
+		found, targetNotes := check()
 		if len(found) > 0 {
 			issues = append(issues, found...)
 			return
 		}
 		ok = append(ok, "check "+name+": ok")
+		notes = append(notes, targetNotes...)
 	}
 
 	if target == "" || target == "modules" {
-		runTarget("modules", a.checkModules)
+		runTarget("modules", func() ([]string, []string) { return a.checkModules(), nil })
 	}
 	if target == "" || target == "packages" {
-		runTarget("packages", func() []string {
+		runTarget("packages", func() ([]string, []string) {
 			found, err := contract.CheckPackages(root)
 			if err != nil {
-				return []string{err.Error()}
+				return []string{err.Error()}, nil
 			}
-			return found
+			return found, nil
 		})
 	}
 	if target == "" || target == "api" {
-		runTarget("api", func() []string { return a.checkAPI(root, outPath) })
+		runTarget("api", func() ([]string, []string) { return a.checkAPI(root, outPath, basePath) })
 	}
 	if target == "agents" {
-		runTarget("agents", func() []string { return a.checkAgents(root, agentsFile) })
+		runTarget("agents", func() ([]string, []string) { return a.checkAgents(root, agentsFile), nil })
 	}
 	if len(issues) > 0 {
 		return fmt.Errorf("check failed: %s", strings.Join(issues, "; "))
 	}
 	for _, line := range ok {
 		if _, err := fmt.Fprintln(inv.Out(), line); err != nil {
+			return err
+		}
+	}
+	for _, note := range notes {
+		if _, err := fmt.Fprintln(inv.Out(), note); err != nil {
 			return err
 		}
 	}
@@ -411,12 +420,13 @@ func (a *App) checkAgents(root, file string) []string {
 	return contract.CheckAgents(file, contract.RenderAgentsBlock(Version, packages))
 }
 
-func (a *App) checkAPI(root, outPath string) []string {
+func (a *App) checkAPI(root, outPath, basePath string) ([]string, []string) {
 	generatedManifest, data, err := a.buildManifestData(root)
 	if err != nil {
-		return []string{err.Error()}
+		return []string{err.Error()}, nil
 	}
 	var issues []string
+	var notes []string
 	rulesManifest := generatedManifest
 	existing, readErr := os.ReadFile(outPath)
 	switch {
@@ -435,6 +445,11 @@ func (a *App) checkAPI(root, outPath string) []string {
 	default:
 		issues = append(issues, fmt.Sprintf("read manifest %s: %v", outPath, readErr))
 	}
+	if basePath != "" {
+		compatIssues, compatNotes := checkAPICompatibility(basePath, generatedManifest.API)
+		issues = append(issues, compatIssues...)
+		notes = append(notes, compatNotes...)
+	}
 	if apiIssues, err := contract.CheckAPIRules(root, rulesManifest); err != nil {
 		issues = append(issues, err.Error())
 	} else {
@@ -445,7 +460,49 @@ func (a *App) checkAPI(root, outPath string) []string {
 	} else {
 		issues = append(issues, exampleIssues...)
 	}
-	return issues
+	return issues, notes
+}
+
+func checkAPICompatibility(basePath string, current *manifest.API) ([]string, []string) {
+	data, err := os.ReadFile(basePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []string{fmt.Sprintf("baseline manifest %s not found", basePath)}, nil
+		}
+		return []string{fmt.Sprintf("read baseline manifest %s: %v", basePath, err)}, nil
+	}
+	base, err := manifest.Decode(data)
+	if err != nil {
+		return []string{fmt.Sprintf("baseline manifest %s: %v", basePath, err)}, nil
+	}
+	if base.API == nil {
+		return []string{fmt.Sprintf("baseline manifest %s has no api section", basePath)}, nil
+	}
+
+	var issues []string
+	var allowed []manifest.APIChange
+	for _, change := range manifest.CompareAPI(base.API, current) {
+		if change.OldStability == "frozen" {
+			issues = append(issues, fmt.Sprintf("breaking API change in frozen symbol %s: %s", apiChangeTarget(change), change.Detail))
+			continue
+		}
+		allowed = append(allowed, change)
+	}
+	if len(issues) > 0 || len(allowed) == 0 {
+		return issues, nil
+	}
+	notes := []string{fmt.Sprintf("check api: %d breaking change(s) allowed in provisional symbols", len(allowed))}
+	for _, change := range allowed {
+		notes = append(notes, fmt.Sprintf("  %s: %s", apiChangeTarget(change), change.Detail))
+	}
+	return nil, notes
+}
+
+func apiChangeTarget(change manifest.APIChange) string {
+	if change.Symbol == "" {
+		return change.ImportPath + " (package)"
+	}
+	return change.ImportPath + "." + change.Symbol
 }
 
 func (a *App) runAIContext(ctx context.Context, inv *console.Invocation) error {

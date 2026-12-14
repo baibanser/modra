@@ -4,7 +4,7 @@ Modern Go application framework with a ThinkPHP 5.1-style developer experience, 
 
 ## Status
 
-`v0.6.0` — Production Beta. Typed events and module listeners, PostgreSQL job queue with worker reliability semantics, transactional outbox relay, cron/interval scheduler, explicit OpenTelemetry tracing/metrics/propagation, and App background supervision are implemented on top of v0.5c. P0 APIs remain frozen; new v0.6 packages are provisional until a later freeze audit.
+`v0.7.0` — Contract and Quality Hardening. v0.6 production capabilities (typed events, PostgreSQL job queue, transactional outbox, scheduler, explicit OpenTelemetry and App background supervision) remain implemented; v0.7 adds release governance, field-level API snapshots, a compatibility gate (`check api --base`), a versioned `compat/` baseline, and CI quality gates (build, unit tests, coverage threshold, lint, benchmarks and fuzz smoke). P0 APIs remain frozen; packages introduced since v0.5 remain provisional until the v0.8 freeze audit.
 
 Implemented:
 
@@ -31,7 +31,7 @@ Implemented:
 - `queue/outbox`: transactional outbox writes, SKIP LOCKED relay, retries, cleanup and migrations.
 - `scheduler`: 5-field cron parser/`Next`, single-process scheduler with interval/cron tasks, single-flight overlap guard, task timeout, graceful stop and telemetry.
 - `console`: stdlib command definitions (`Command`/`Argument`/`Option`/`Invocation`/`Run`), parsing, validation and help; `App.RunConsole` dispatches built-in and module commands without calling `os.Exit`.
-- `internal/manifest` + `internal/contract` + `modra.api.json`: deterministic `modra.modules/v1` manifest, strict decode, package-boundary/Example/API-rule checks, `ai:context`, and `AGENTS.md` managed-block verification; enforced by `TestManifestSnapshot` and `TestRepositoryContract` in CI.
+- `internal/manifest` + `internal/contract` + `modra.api.json`: deterministic `modra.modules/v1` manifest with field-level struct/interface signatures, strict decode, package-boundary/Example/API-rule checks, API compatibility comparison (`check api --base <snapshot>`), `ai:context`, and `AGENTS.md` managed-block verification; enforced by `TestManifestSnapshot`, `TestRepositoryContract`, and `TestAPICompatibility` in CI.
 - `testkit`: isolated test Apps, schema-per-test DBs, App options.
 
 Not yet: Redis/NATS queue drivers, distributed scheduler leader election, OTLP exporter bundling, health endpoints, Redis/PostgreSQL cache drivers, S3/COS storage, OAuth2/OIDC and password-reset flows; BelongsToMany/polymorphic relations, schema alter/drift/index builder, migration `fresh`/generator, universal `cmd/modra` binary, and `.agents/skills` (later milestones).
@@ -107,7 +107,7 @@ go run ./examples/cli demo:ping
 go run ./examples/cli api:dump --out /tmp/modra.api.json --root .
 ```
 
-Applications own their CLI entrypoint by calling `app.RunConsole(ctx, os.Args[1:])` (with `modra.ConsoleOutput` for tests/custom writers). Built-in commands: `module:list`, `route:list`, `api:dump` (`--check`, `--out`, `--root`), `check [modules|packages|api|agents]`, `ai:context --json`, `migrate`, `migrate:status`, `migrate:rollback`, and `help`. Contract reference: `AGENTS.md`; public snapshot: `modra.api.json`.
+Applications own their CLI entrypoint by calling `app.RunConsole(ctx, os.Args[1:])` (with `modra.ConsoleOutput` for tests/custom writers). Built-in commands: `module:list`, `route:list`, `api:dump` (`--check`, `--out`, `--root`), `check [modules|packages|api|agents]` (`check api --base <snapshot>` enforces frozen API compatibility), `ai:context --json`, `migrate`, `migrate:status`, `migrate:rollback`, and `help`. Contract reference: `AGENTS.md`; public snapshot: `modra.api.json`; release compatibility baselines: `compat/v<version>.json`; versioning policy: `VERSIONING.md`.
 
 ## Test
 
@@ -131,6 +131,19 @@ MODRA_TEST_DSN='postgres://root:root@127.0.0.1:5432/postgres?sslmode=disable' \
 
 If `MODRA_TEST_DSN` is empty, DB integration tests skip.
 
+Quality gates:
+
+```bash
+make build
+make lint              # golangci-lint v2 (run golangci-lint run)
+make contract-check    # snapshot, package/API rules, AGENTS.md
+make compat-check      # API compatibility against the newest compat/ baseline
+make coverage-check    # race + coverage with PostgreSQL, threshold in Makefile
+make bench             # benchmarks for routing, validation, scheduler, database, web
+make fuzz-smoke        # short fuzz runs for routing, validation, scheduler, console
+make ci                # all of the above
+```
+
 ## Repository scope
 
 Architecture notes and planning documents are intentionally kept outside this repository. Runnable examples live under `examples/`:
@@ -145,4 +158,4 @@ Architecture notes and planning documents are intentionally kept outside this re
 
 ## License
 
-TBD.
+[MIT](LICENSE).

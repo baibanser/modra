@@ -73,7 +73,7 @@ func parsePattern(path string) (pattern, error) {
 			return pattern{}, fmt.Errorf("invalid route segment %q", part)
 		}
 		if strings.Contains(part, "..") {
-			return pattern{}, fmt.Errorf("route segment %q must not contain ..", part)
+			return pattern{}, fmt.Errorf("route segment %q must not contain a parent segment", part)
 		}
 		segs = append(segs, segment{kind: segmentStatic, value: part})
 	}

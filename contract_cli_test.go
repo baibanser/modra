@@ -188,6 +188,92 @@ func TestCLIAIContextWithDB(t *testing.T) {
 	}
 }
 
+func TestCLICheckAPICompatibility(t *testing.T) {
+	ctx := context.Background()
+	app, buf := newCLIApp(t)
+
+	writeRoot := func(t *testing.T, signature, call string) string {
+		t.Helper()
+		root := t.TempDir()
+		writeCLIFile(t, root, "go.mod", "module example.com/app\n\ngo 1.27\n")
+		writeCLIFile(t, root, "pkg/pkg.go", "package pkg\n\nfunc "+signature+" { return name }\n")
+		writeCLIFile(t, root, "pkg/pkg_test.go", `package pkg_test
+
+import (
+	"fmt"
+
+	"example.com/app/pkg"
+)
+
+func ExampleExported() {
+	fmt.Println(`+call+`)
+	// Output: modra
+}
+`)
+		return root
+	}
+
+	oldRoot := writeRoot(t, "Exported(name string) string", `pkg.Exported("modra")`)
+	newRoot := writeRoot(t, "Exported(name string, n int) string", `pkg.Exported("modra", 1)`)
+	dir := t.TempDir()
+	baselinePath := filepath.Join(dir, "baseline.json")
+	currentPath := filepath.Join(dir, "current.json")
+	if err := app.RunConsole(ctx, []string{"api:dump", "--out", baselinePath, "--root", oldRoot}); err != nil {
+		t.Fatalf("dump baseline: %v", err)
+	}
+	if err := app.RunConsole(ctx, []string{"api:dump", "--out", currentPath, "--root", newRoot}); err != nil {
+		t.Fatalf("dump current: %v", err)
+	}
+
+	buf.Reset()
+	if err := app.RunConsole(ctx, []string{"check", "api", "--out", currentPath, "--root", newRoot, "--base", baselinePath}); err != nil {
+		t.Fatalf("provisional break should pass: %v", err)
+	}
+	if got := buf.String(); !strings.Contains(got, "check api: ok") ||
+		!strings.Contains(got, "1 breaking change(s) allowed in provisional symbols") ||
+		!strings.Contains(got, "example.com/app/pkg.Exported: signature changed") {
+		t.Fatalf("provisional break output = %q", got)
+	}
+
+	if err := app.RunConsole(ctx, []string{"check", "api", "--out", currentPath, "--root", newRoot, "--base", filepath.Join(dir, "missing.json")}); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("missing baseline err = %v", err)
+	}
+	malformed := filepath.Join(dir, "malformed.json")
+	if err := os.WriteFile(malformed, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RunConsole(ctx, []string{"check", "api", "--out", currentPath, "--root", newRoot, "--base", malformed}); err == nil || !strings.Contains(err.Error(), "baseline manifest") {
+		t.Fatalf("malformed baseline err = %v", err)
+	}
+	noAPI := filepath.Join(dir, "no-api.json")
+	if err := app.RunConsole(ctx, []string{"api:dump", "--out", noAPI, "--root", t.TempDir()}); err != nil {
+		t.Fatalf("dump no-api baseline: %v", err)
+	}
+	if err := app.RunConsole(ctx, []string{"check", "api", "--out", currentPath, "--root", newRoot, "--base", noAPI}); err == nil || !strings.Contains(err.Error(), "has no api section") {
+		t.Fatalf("baseline without api err = %v", err)
+	}
+
+	data, err := os.ReadFile("modra.api.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozenBaseline := strings.Replace(string(data),
+		`func (a *App) Boot(ctx context.Context) error`,
+		`func (a *App) Boot() error`, 1)
+	if frozenBaseline == string(data) {
+		t.Fatal("frozen symbol signature not found in modra.api.json")
+	}
+	frozenPath := filepath.Join(dir, "frozen.json")
+	if err := os.WriteFile(frozenPath, []byte(frozenBaseline), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = app.RunConsole(ctx, []string{"check", "api", "--out", "modra.api.json", "--root", ".", "--base", frozenPath})
+	if err == nil || !strings.Contains(err.Error(), "breaking API change in frozen symbol") ||
+		!strings.Contains(err.Error(), "github.com/modra-framework/modra.App.Boot") {
+		t.Fatalf("frozen baseline err = %v", err)
+	}
+}
+
 func TestCLICheckAPIRejectsInvalidStoredManifest(t *testing.T) {
 	ctx := context.Background()
 	adminMod, webMod := cliModules()

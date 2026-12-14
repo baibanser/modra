@@ -217,7 +217,7 @@ func (b *metaBuilder) relation(f reflect.StructField, path []int, kind relationK
 	default:
 		return nil, fmt.Errorf("%w: %s.%s has unknown relation %q", ErrInvalidModel, b.root, f.Name, kind)
 	}
-	if rel.childType.Kind() == reflect.Ptr {
+	if rel.childType.Kind() == reflect.Pointer {
 		rel.childType = rel.childType.Elem()
 	}
 	if rel.childType.Kind() != reflect.Struct {

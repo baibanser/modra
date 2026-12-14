@@ -43,7 +43,7 @@ func CheckPackages(root string) ([]string, error) {
 
 		for _, imp := range sortedKeys(pkg.Imports) {
 			if parent, ok := internalParent(imp); ok {
-				if !(pkg.ImportPath == parent || strings.HasPrefix(pkg.ImportPath, parent+"/")) {
+				if pkg.ImportPath != parent && !strings.HasPrefix(pkg.ImportPath, parent+"/") {
 					issues = append(issues, fmt.Sprintf("package %s imports %s: internal package is private to %s", pkg.ImportPath, imp, parent))
 				}
 			}

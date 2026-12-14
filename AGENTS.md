@@ -41,6 +41,7 @@ Applications own their CLI entrypoint via
 - `api:dump --check --root . --out modra.api.json`
 - `check packages --root .`
 - `check api --root . --out modra.api.json`
+- `check api --root . --out modra.api.json --base compat/v0.7.0.json`
 - `check agents --root . --file AGENTS.md`
 - `check modules`
 - `ai:context --json`
@@ -56,7 +57,7 @@ The managed block below is generated from the framework version and public
 package allowlist. Do not edit it by hand.
 
 <!-- modra:contract:begin -->
-Framework: v0.6.0
+Framework: v0.7.0
 Public packages:
 - github.com/modra-framework/modra
 - github.com/modra-framework/modra/auth

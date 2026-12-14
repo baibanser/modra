@@ -138,18 +138,43 @@ func readModulePath(goModPath string) (string, error) {
 	return "", fmt.Errorf("manifest: go.mod in %s has no module directive", filepath.Dir(goModPath))
 }
 
-func parsePublicPackage(fset *token.FileSet, dir string) (*ast.Package, error) {
-	parsed, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
+type parsedPublicPackage struct {
+	files     map[string]*ast.File
+	fileNames []string
+}
+
+func parsePublicPackage(fset *token.FileSet, dir string) (*parsedPublicPackage, error) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("manifest: parse %s: %w", dir, err)
 	}
-	names := make([]string, 0, len(parsed))
-	for name := range parsed {
-		if name == "main" {
+	byName := make(map[string]*parsedPublicPackage)
+	for _, entry := range entries {
+		if entry.IsDir() {
 			continue
 		}
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return nil, fmt.Errorf("manifest: parse %s: %w", path, err)
+		}
+		if file.Name.Name == "main" {
+			continue
+		}
+		pkg := byName[file.Name.Name]
+		if pkg == nil {
+			pkg = &parsedPublicPackage{files: make(map[string]*ast.File)}
+			byName[file.Name.Name] = pkg
+		}
+		pkg.files[name] = file
+		pkg.fileNames = append(pkg.fileNames, name)
+	}
+	names := make([]string, 0, len(byName))
+	for name := range byName {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -159,15 +184,14 @@ func parsePublicPackage(fset *token.FileSet, dir string) (*ast.Package, error) {
 	if len(names) > 1 {
 		return nil, fmt.Errorf("manifest: multiple packages in %s: %s", dir, strings.Join(names, ", "))
 	}
-	return parsed[names[0]], nil
+	pkg := byName[names[0]]
+	sort.Strings(pkg.fileNames)
+	return pkg, nil
 }
 
-func packageSymbols(fset *token.FileSet, pkg *ast.Package, importPath string) ([]APISymbol, error) {
+func packageSymbols(fset *token.FileSet, pkg *parsedPublicPackage, importPath string) ([]APISymbol, error) {
 	stability := stabilityFor(importPath)
-	fileNames := make([]string, 0, len(pkg.Files))
-	for name := range pkg.Files {
-		fileNames = append(fileNames, name)
-	}
+	fileNames := append([]string(nil), pkg.fileNames...)
 	sort.Strings(fileNames)
 
 	byName := make(map[string]APISymbol)
@@ -183,7 +207,7 @@ func packageSymbols(fset *token.FileSet, pkg *ast.Package, importPath string) ([
 	}
 
 	for _, fileName := range fileNames {
-		file := pkg.Files[fileName]
+		file := pkg.files[fileName]
 		for _, decl := range file.Decls {
 			switch d := decl.(type) {
 			case *ast.FuncDecl:
@@ -246,7 +270,11 @@ func packageSymbols(fset *token.FileSet, pkg *ast.Package, importPath string) ([
 							if !ident.IsExported() {
 								continue
 							}
-							if err := add(APISymbol{Name: ident.Name, Kind: kind, Stability: stabilityForSymbol(importPath, ident.Name, stability)}, fileName); err != nil {
+							sig, err := formatValueSignature(fset, d.Tok, ident, vs.Type)
+							if err != nil {
+								return nil, err
+							}
+							if err := add(APISymbol{Name: ident.Name, Kind: kind, Signature: sig, Stability: stabilityForSymbol(importPath, ident.Name, stability)}, fileName); err != nil {
 								return nil, err
 							}
 						}
@@ -298,19 +326,26 @@ func formatFuncSignature(fset *token.FileSet, decl *ast.FuncDecl) (string, error
 }
 
 func formatTypeSpec(fset *token.FileSet, spec *ast.TypeSpec) (string, error) {
-	cp := &ast.TypeSpec{Name: spec.Name, TypeParams: spec.TypeParams}
-	switch spec.Type.(type) {
-	case *ast.StructType:
-		cp.Type = &ast.Ident{Name: "struct"}
-	case *ast.InterfaceType:
-		cp.Type = &ast.Ident{Name: "interface"}
-	default:
-		cp.Type = spec.Type
-	}
+	// Keep the complete type definition so field, method, tag, alias and
+	// generic changes are visible in the manifest snapshot.
+	cp := &ast.TypeSpec{Name: spec.Name, TypeParams: spec.TypeParams, Assign: spec.Assign, Type: spec.Type}
 	decl := &ast.GenDecl{Tok: token.TYPE, Specs: []ast.Spec{cp}}
 	var buf bytes.Buffer
 	if err := format.Node(&buf, fset, decl); err != nil {
 		return "", fmt.Errorf("format type signature: %w", err)
+	}
+	return buf.String(), nil
+}
+
+func formatValueSignature(fset *token.FileSet, tok token.Token, name *ast.Ident, typ ast.Expr) (string, error) {
+	if typ == nil {
+		return "", nil
+	}
+	spec := &ast.ValueSpec{Names: []*ast.Ident{name}, Type: typ}
+	decl := &ast.GenDecl{Tok: tok, Specs: []ast.Spec{spec}}
+	var buf bytes.Buffer
+	if err := format.Node(&buf, fset, decl); err != nil {
+		return "", fmt.Errorf("format value signature: %w", err)
 	}
 	return buf.String(), nil
 }

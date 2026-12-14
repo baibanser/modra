@@ -50,7 +50,7 @@ func (v *Validator) Validate(input any) error {
 	}
 
 	rv := reflect.ValueOf(input)
-	for rv.Kind() == reflect.Ptr || rv.Kind() == reflect.Interface {
+	for rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface {
 		if rv.IsNil() {
 			return &Errors{Fields: map[string][]string{"_": {"input is required"}}}
 		}
@@ -196,7 +196,7 @@ func required(v reflect.Value) bool {
 	if !v.IsValid() {
 		return false
 	}
-	for v.Kind() == reflect.Ptr || v.Kind() == reflect.Interface {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		if v.IsNil() {
 			return false
 		}
@@ -223,7 +223,7 @@ func required(v reflect.Value) bool {
 }
 
 func measure(v reflect.Value) (float64, bool) {
-	for v.Kind() == reflect.Ptr || v.Kind() == reflect.Interface {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		if v.IsNil() {
 			return 0, false
 		}
@@ -246,7 +246,7 @@ func measure(v reflect.Value) (float64, bool) {
 }
 
 func email(v reflect.Value) bool {
-	for v.Kind() == reflect.Ptr || v.Kind() == reflect.Interface {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		if v.IsNil() {
 			return false
 		}
@@ -264,7 +264,7 @@ func email(v reflect.Value) bool {
 }
 
 func inList(v reflect.Value, list string) bool {
-	for v.Kind() == reflect.Ptr || v.Kind() == reflect.Interface {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		if v.IsNil() {
 			return false
 		}
