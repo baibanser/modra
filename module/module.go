@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/modra-framework/modra/console"
 	"github.com/modra-framework/modra/database/migration"
 	"github.com/modra-framework/modra/routing"
 	"github.com/modra-framework/modra/web"
@@ -31,6 +32,7 @@ type Module struct {
 	middleware []web.Middleware
 	routes     func(*routing.Router)
 	migrations []migration.Source
+	commands   []console.Command
 	boot       func(context.Context) error
 	shutdown   func(context.Context) error
 
@@ -82,6 +84,16 @@ func (m *Module) validate() error {
 			return fmt.Errorf("module %q has invalid dependency %q", m.name, dep)
 		}
 	}
+	seenCommands := make(map[string]bool, len(m.commands))
+	for _, cmd := range m.commands {
+		if err := cmd.Validate(); err != nil {
+			return fmt.Errorf("module %q command: %w", m.name, err)
+		}
+		if seenCommands[cmd.Name] {
+			return fmt.Errorf("module %q has duplicate command %q", m.name, cmd.Name)
+		}
+		seenCommands[cmd.Name] = true
+	}
 	return nil
 }
 
@@ -107,6 +119,13 @@ func (m *Module) DependsOn() []string {
 // ConfigTarget returns the module config target set by module.Config. It is
 // filled by the App during Configure.
 func (m *Module) ConfigTarget() any { return m.configTarget }
+
+// Commands returns a copy of the module's console commands.
+func (m *Module) Commands() []console.Command {
+	out := make([]console.Command, len(m.commands))
+	copy(out, m.commands)
+	return out
+}
 
 // MigrationSources returns a copy of the module's migration sources.
 func (m *Module) MigrationSources() []migration.Source {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/modra-framework/modra/console"
 	"github.com/modra-framework/modra/database/migration"
 	"github.com/modra-framework/modra/routing"
 	"github.com/modra-framework/modra/web"
@@ -52,6 +53,11 @@ func Config(target any) Option {
 // Migrations registers the module's migration sources.
 func Migrations(src ...migration.Source) Option {
 	return func(m *Module) { m.migrations = append(m.migrations, src...) }
+}
+
+// Commands registers console commands owned by the module.
+func Commands(cmds ...console.Command) Option {
+	return func(m *Module) { m.commands = append(m.commands, cmds...) }
 }
 
 // Boot sets the module boot hook.

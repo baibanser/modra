@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -29,6 +30,7 @@ type App struct {
 	middleware []web.Middleware
 	validator  web.Validator
 	renderer   web.Renderer
+	consoleOut io.Writer
 	dbs        map[string]*database.DB
 
 	handler http.Handler
@@ -71,6 +73,15 @@ func DB(name string, db *database.DB) Option {
 	}
 }
 
+// ConsoleOutput sets the writer used by RunConsole. A nil writer is ignored.
+func ConsoleOutput(out io.Writer) Option {
+	return func(a *App) {
+		if out != nil {
+			a.consoleOut = out
+		}
+	}
+}
+
 // Logger sets the App logger. A nil logger is ignored.
 func Logger(l *slog.Logger) Option {
 	return func(a *App) {
@@ -110,11 +121,12 @@ func Renderer(r web.Renderer) Option {
 // in Configure.
 func New(opts ...Option) *App {
 	a := &App{
-		logger: defaultLogger(),
-		router: routing.New(),
-		cfg:    config.New(nil),
-		lm:     lifecycle.New(),
-		dbs:    make(map[string]*database.DB),
+		logger:     defaultLogger(),
+		router:     routing.New(),
+		cfg:        config.New(nil),
+		lm:         lifecycle.New(),
+		consoleOut: os.Stdout,
+		dbs:        make(map[string]*database.DB),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -207,6 +219,9 @@ func (a *App) configure(ctx context.Context) error {
 	}
 	if rootCount > 1 {
 		return errors.New("modra: multiple root modules")
+	}
+	if err := a.validateCommandNames(); err != nil {
+		return err
 	}
 
 	for _, m := range a.modules {
