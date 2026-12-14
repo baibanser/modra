@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/database/schema"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/database/schema"
+	"github.com/baibanser/modra/testkit"
 )
 
 func TestCreateGolden(t *testing.T) {

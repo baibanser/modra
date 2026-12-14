@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/modra-framework/modra/internal/manifest"
+	"github.com/baibanser/modra/internal/manifest"
 )
 
 // CheckPackages validates public package allowlist, package naming, import

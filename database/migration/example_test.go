@@ -3,7 +3,7 @@ package migration_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/database/migration"
+	"github.com/baibanser/modra/database/migration"
 )
 
 func ExampleSource() {

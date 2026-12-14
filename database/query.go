@@ -6,7 +6,7 @@ import (
 	"sort"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/modra-framework/modra/database/raw"
+	"github.com/baibanser/modra/database/raw"
 )
 
 // Op is a whitelisted comparison operator.

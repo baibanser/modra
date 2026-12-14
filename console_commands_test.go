@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/event"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/testkit"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/event"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/testkit"
+	"github.com/baibanser/modra/web"
 )
 
 type cliEvent struct{ ID int64 }

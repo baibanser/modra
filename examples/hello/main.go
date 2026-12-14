@@ -8,10 +8,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 type echoInput struct {

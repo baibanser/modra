@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/config"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/testkit"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/config"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/testkit"
+	"github.com/baibanser/modra/web"
 )
 
 func discardLogger() *slog.Logger {

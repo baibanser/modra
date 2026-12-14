@@ -13,8 +13,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/modra-framework/modra/observability"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/observability"
+	"github.com/baibanser/modra/web"
 )
 
 func TestDefaultNoopTelemetry(t *testing.T) {

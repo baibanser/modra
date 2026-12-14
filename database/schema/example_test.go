@@ -3,7 +3,7 @@ package schema_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/database/schema"
+	"github.com/baibanser/modra/database/schema"
 )
 
 func ExampleCreate() {

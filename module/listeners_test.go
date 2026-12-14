@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/event"
+	"github.com/baibanser/modra/event"
 )
 
 type listenerTestEvent struct{}

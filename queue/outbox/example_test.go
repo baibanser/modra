@@ -3,7 +3,7 @@ package outbox_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/queue/outbox"
+	"github.com/baibanser/modra/queue/outbox"
 )
 
 func ExampleMigrations() {

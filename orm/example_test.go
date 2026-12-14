@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/orm"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/orm"
 )
 
 type examplePost struct {

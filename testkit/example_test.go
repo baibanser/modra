@@ -3,7 +3,7 @@ package testkit_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/testkit"
 )
 
 func ExampleWithAppOptions() {

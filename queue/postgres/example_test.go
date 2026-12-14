@@ -3,7 +3,7 @@ package postgres_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/queue/postgres"
+	"github.com/baibanser/modra/queue/postgres"
 )
 
 func ExampleMigrations() {

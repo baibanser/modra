@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/modra-framework/modra/database"
+	"github.com/baibanser/modra/database"
 )
 
 // Model is a typed model bound to a database or transaction.

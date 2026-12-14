@@ -5,7 +5,7 @@
   "api": {
     "packages": [
       {
-        "path": "github.com/modra-framework/modra",
+        "path": "github.com/baibanser/modra",
         "symbols": [
           {
             "name": "App",
@@ -245,7 +245,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/auth",
+        "path": "github.com/baibanser/modra/auth",
         "symbols": [
           {
             "name": "Current",
@@ -480,7 +480,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/cache",
+        "path": "github.com/baibanser/modra/cache",
         "symbols": [
           {
             "name": "ErrInvalidKey",
@@ -571,7 +571,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/config",
+        "path": "github.com/baibanser/modra/config",
         "symbols": [
           {
             "name": "Decode",
@@ -640,7 +640,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/console",
+        "path": "github.com/baibanser/modra/console",
         "symbols": [
           {
             "name": "Argument",
@@ -733,7 +733,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/database",
+        "path": "github.com/baibanser/modra/database",
         "symbols": [
           {
             "name": "Asc",
@@ -1231,7 +1231,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/database/migration",
+        "path": "github.com/baibanser/modra/database/migration",
         "symbols": [
           {
             "name": "Migration",
@@ -1290,7 +1290,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/database/raw",
+        "path": "github.com/baibanser/modra/database/raw",
         "symbols": [
           {
             "name": "Order",
@@ -1319,7 +1319,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/database/schema",
+        "path": "github.com/baibanser/modra/database/schema",
         "symbols": [
           {
             "name": "Blueprint",
@@ -1418,7 +1418,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/event",
+        "path": "github.com/baibanser/modra/event",
         "symbols": [
           {
             "name": "Bus",
@@ -1501,7 +1501,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/module",
+        "path": "github.com/baibanser/modra/module",
         "symbols": [
           {
             "name": "Boot",
@@ -1662,7 +1662,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/observability",
+        "path": "github.com/baibanser/modra/observability",
         "symbols": [
           {
             "name": "New",
@@ -1745,7 +1745,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/orm",
+        "path": "github.com/baibanser/modra/orm",
         "symbols": [
           {
             "name": "AfterCreate",
@@ -2088,7 +2088,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/queue",
+        "path": "github.com/baibanser/modra/queue",
         "symbols": [
           {
             "name": "DefaultLease",
@@ -2331,7 +2331,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/queue/outbox",
+        "path": "github.com/baibanser/modra/queue/outbox",
         "symbols": [
           {
             "name": "Migrations",
@@ -2396,7 +2396,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/queue/postgres",
+        "path": "github.com/baibanser/modra/queue/postgres",
         "symbols": [
           {
             "name": "Driver",
@@ -2461,7 +2461,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/routing",
+        "path": "github.com/baibanser/modra/routing",
         "symbols": [
           {
             "name": "Group",
@@ -2670,7 +2670,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/scheduler",
+        "path": "github.com/baibanser/modra/scheduler",
         "symbols": [
           {
             "name": "New",
@@ -2741,7 +2741,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/session",
+        "path": "github.com/baibanser/modra/session",
         "symbols": [
           {
             "name": "CSRFMiddleware",
@@ -2824,7 +2824,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/storage",
+        "path": "github.com/baibanser/modra/storage",
         "symbols": [
           {
             "name": "Disk",
@@ -2916,7 +2916,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/testkit",
+        "path": "github.com/baibanser/modra/testkit",
         "symbols": [
           {
             "name": "NewApp",
@@ -2957,7 +2957,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/validation",
+        "path": "github.com/baibanser/modra/validation",
         "symbols": [
           {
             "name": "Errors",
@@ -3010,7 +3010,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/view",
+        "path": "github.com/baibanser/modra/view",
         "symbols": [
           {
             "name": "Data",
@@ -3063,7 +3063,7 @@
         ]
       },
       {
-        "path": "github.com/modra-framework/modra/web",
+        "path": "github.com/baibanser/modra/web",
         "symbols": [
           {
             "name": "Context",

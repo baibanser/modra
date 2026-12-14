@@ -14,7 +14,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/modra-framework/modra/observability"
+	"github.com/baibanser/modra/observability"
 )
 
 var listenerNamePattern = regexp.MustCompile(`^[a-z][a-z0-9:_-]*$`)

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/testkit"
 )
 
 func TestRunnerUpAndStatus(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/modra-framework/modra/database"
+	"github.com/baibanser/modra/database"
 )
 
 // RunCLI executes a migration command. Supported commands:

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/console"
+	"github.com/baibanser/modra/console"
 )
 
 func validCommand() console.Command {

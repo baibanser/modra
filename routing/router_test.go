@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/web"
 )
 
 func testContext(method, target string) (*web.Context, *httptest.ResponseRecorder) {

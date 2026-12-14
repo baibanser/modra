@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/cache"
+	"github.com/baibanser/modra/cache"
 )
 
 func TestMemoryRoundTrip(t *testing.T) {

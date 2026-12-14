@@ -3,7 +3,7 @@ package config_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/config"
+	"github.com/baibanser/modra/config"
 )
 
 func ExampleNew() {

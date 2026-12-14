@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/auth"
-	"github.com/modra-framework/modra/session"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/auth"
+	"github.com/baibanser/modra/session"
+	"github.com/baibanser/modra/web"
 )
 
 type fakeSession struct {

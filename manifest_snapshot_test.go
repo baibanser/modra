@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
+	"github.com/baibanser/modra"
 )
 
 func TestManifestSnapshot(t *testing.T) {

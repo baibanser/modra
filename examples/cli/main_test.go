@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
+	"github.com/baibanser/modra"
 )
 
 func newTestApp(t *testing.T) (*modra.App, *bytes.Buffer) {

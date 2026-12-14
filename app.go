@@ -12,14 +12,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/modra-framework/modra/config"
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/event"
-	"github.com/modra-framework/modra/internal/lifecycle"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/observability"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/config"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/event"
+	"github.com/baibanser/modra/internal/lifecycle"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/observability"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 // App is an isolated Modra application instance.

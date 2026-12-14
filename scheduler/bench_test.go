@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/scheduler"
+	"github.com/baibanser/modra/scheduler"
 )
 
 func BenchmarkNext(b *testing.B) {

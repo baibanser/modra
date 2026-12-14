@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/modra-framework/modra/validation"
+	"github.com/baibanser/modra/validation"
 )
 
 func ExampleValidator_Validate() {

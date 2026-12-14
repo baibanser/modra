@@ -1,6 +1,6 @@
 package main
 
-import "github.com/modra-framework/modra/database/migration"
+import "github.com/baibanser/modra/database/migration"
 
 func blogMigrationSource() migration.Source {
 	return migration.Source{

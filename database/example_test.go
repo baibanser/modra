@@ -3,7 +3,7 @@ package database_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/database"
+	"github.com/baibanser/modra/database"
 )
 
 func ExampleValues() {

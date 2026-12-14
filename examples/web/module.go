@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/routing"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/routing"
 )
 
 func newModule() *module.Module {

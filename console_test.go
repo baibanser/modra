@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/console"
-	"github.com/modra-framework/modra/module"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/console"
+	"github.com/baibanser/modra/module"
 )
 
 func testConsoleCommand(name string) console.Command {

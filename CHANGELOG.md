@@ -24,6 +24,9 @@ All notable changes to Modra are documented in this file. The format follows
 
 ### Changed
 
+- The repository and Go module path moved to `github.com/baibanser/modra`
+  (previously `github.com/modra-framework/modra`); all imports, manifest paths,
+  and compatibility baselines now use the new path.
 - `signature` text in `modra.api.json` now contains complete type definitions
   instead of `type X struct` / `type X interface` placeholders.
 
@@ -81,11 +84,11 @@ All notable changes to Modra are documented in this file. The format follows
 - Core runtime: `App` lifecycle, modules, config, routing, `web` context,
   middleware, and `testkit`.
 
-[Unreleased]: https://github.com/modra-framework/modra/compare/v0.7.0...HEAD
-[0.7.0]: https://github.com/modra-framework/modra/releases/tag/v0.7.0
-[0.6.0]: https://github.com/modra-framework/modra/releases/tag/v0.6.0
-[0.5.0]: https://github.com/modra-framework/modra/releases/tag/v0.5.0
-[0.4.0]: https://github.com/modra-framework/modra/releases/tag/v0.4.0
-[0.3.0]: https://github.com/modra-framework/modra/releases/tag/v0.3.0
-[0.2.0]: https://github.com/modra-framework/modra/releases/tag/v0.2.0
-[0.1.0]: https://github.com/modra-framework/modra/releases/tag/v0.1.0
+[Unreleased]: https://github.com/baibanser/modra/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/baibanser/modra/releases/tag/v0.7.0
+[0.6.0]: https://github.com/baibanser/modra/releases/tag/v0.6.0
+[0.5.0]: https://github.com/baibanser/modra/releases/tag/v0.5.0
+[0.4.0]: https://github.com/baibanser/modra/releases/tag/v0.4.0
+[0.3.0]: https://github.com/baibanser/modra/releases/tag/v0.3.0
+[0.2.0]: https://github.com/baibanser/modra/releases/tag/v0.2.0
+[0.1.0]: https://github.com/baibanser/modra/releases/tag/v0.1.0

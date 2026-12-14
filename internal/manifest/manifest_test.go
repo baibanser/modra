@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/console"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/routing"
+	"github.com/baibanser/modra/console"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/routing"
 )
 
 type testUploadConfig struct {

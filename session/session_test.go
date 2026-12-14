@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/web"
 )
 
 func testKey() []byte {

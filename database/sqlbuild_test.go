@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/database/raw"
+	"github.com/baibanser/modra/database/raw"
 )
 
 func TestBuildSelect(t *testing.T) {

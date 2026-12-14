@@ -3,7 +3,7 @@ package routing
 import (
 	"testing"
 
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/web"
 )
 
 func FuzzSplitPathAndMatch(f *testing.F) {

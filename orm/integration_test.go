@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/orm"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/orm"
+	"github.com/baibanser/modra/testkit"
 )
 
 type testUser struct {

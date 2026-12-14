@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/web"
 )
 
 var _ web.Renderer = (*Engine)(nil)

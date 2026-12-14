@@ -9,7 +9,7 @@ import (
 	"go/token"
 	"strings"
 
-	"github.com/modra-framework/modra/internal/manifest"
+	"github.com/baibanser/modra/internal/manifest"
 )
 
 // CheckAPIRules validates forbidden package/API names and manifest stability

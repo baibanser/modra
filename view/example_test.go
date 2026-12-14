@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/modra-framework/modra/view"
+	"github.com/baibanser/modra/view"
 )
 
 func ExampleEngine_Render() {

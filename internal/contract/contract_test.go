@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/internal/manifest"
+	"github.com/baibanser/modra/internal/manifest"
 )
 
 func writeContractFile(t *testing.T, root, rel, content string) {
@@ -95,13 +95,13 @@ func TestCheckPackagesFrameworkPolicy(t *testing.T) {
 		"app.go": `package modra
 
 import (
-	_ "github.com/modra-framework/modra/internal/lifecycle"
-	_ "github.com/modra-framework/modra/module"
+	_ "github.com/baibanser/modra/internal/lifecycle"
+	_ "github.com/baibanser/modra/module"
 )
 `,
 		"internal/lifecycle/lifecycle.go": "package lifecycle\n",
 		"module/module.go":                "package module\n",
-		"web/web.go":                      "package web\n\nimport _ \"github.com/modra-framework/modra/routing\"\n",
+		"web/web.go":                      "package web\n\nimport _ \"github.com/baibanser/modra/routing\"\n",
 		"routing/routing.go":              "package routing\n",
 		"database/database.go":            "package database\n\nimport _ \"example.com/external/pkg\"\n",
 		"auth/auth.go":                    "package auth\n\nimport _ \"golang.org/x/crypto/bcrypt\"\n",
@@ -114,9 +114,9 @@ import (
 		t.Fatalf("CheckPackages: %v", err)
 	}
 	for _, want := range []string{
-		"package github.com/modra-framework/modra/web imports github.com/modra-framework/modra/routing: web must not import routing",
-		"package github.com/modra-framework/modra/extra: not in the public package allowlist",
-		"package github.com/modra-framework/modra/database imports example.com/external/pkg: external import not allowed",
+		"package github.com/baibanser/modra/web imports github.com/baibanser/modra/routing: web must not import routing",
+		"package github.com/baibanser/modra/extra: not in the public package allowlist",
+		"package github.com/baibanser/modra/database imports example.com/external/pkg: external import not allowed",
 	} {
 		if !containsIssue(issues, want) {
 			t.Errorf("issues missing %q:\n%s", want, strings.Join(issues, "\n"))
@@ -313,6 +313,31 @@ func TestAgentsBlock(t *testing.T) {
 	}
 	if issues := CheckAgents(bad, block); len(issues) == 0 {
 		t.Fatal("missing markers accepted")
+	}
+}
+
+func TestFrameworkModulePathMatchesGoMod(t *testing.T) {
+	data, err := os.ReadFile("../../go.mod")
+	if err != nil {
+		t.Fatalf("read go.mod: %v", err)
+	}
+	modulePath := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) >= 2 && fields[0] == "module" {
+			modulePath = strings.Trim(fields[1], `"`)
+			break
+		}
+	}
+	if modulePath != FrameworkModulePath {
+		t.Fatalf("go.mod module = %q, FrameworkModulePath = %q", modulePath, FrameworkModulePath)
+	}
+	r, err := scanRepo("../..")
+	if err != nil {
+		t.Fatalf("scanRepo: %v", err)
+	}
+	if !r.Framework || r.ModulePath != FrameworkModulePath {
+		t.Fatalf("repository not detected as framework: framework=%v module=%q", r.Framework, r.ModulePath)
 	}
 }
 

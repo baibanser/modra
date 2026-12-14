@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/auth"
+	"github.com/baibanser/modra/auth"
 )
 
 func TestPasswordHasher(t *testing.T) {

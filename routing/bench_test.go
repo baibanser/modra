@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/web"
 )
 
 func benchmarkDispatch(b *testing.B, target string) {

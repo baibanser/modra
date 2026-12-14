@@ -3,7 +3,7 @@ package modra
 import (
 	"errors"
 
-	"github.com/modra-framework/modra/internal/lifecycle"
+	"github.com/baibanser/modra/internal/lifecycle"
 )
 
 // State is the App lifecycle state.

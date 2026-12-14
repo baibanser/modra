@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/modra-framework/modra/event"
+	"github.com/baibanser/modra/event"
 )
 
 type userCreated struct {

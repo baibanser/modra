@@ -15,12 +15,12 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/event"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/observability"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/event"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/observability"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 type welcomeEvent struct {

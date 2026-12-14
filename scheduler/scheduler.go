@@ -16,7 +16,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/modra-framework/modra/observability"
+	"github.com/baibanser/modra/observability"
 )
 
 // Option configures a Scheduler.

@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/queue"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/queue"
 )
 
 // Driver stores queue jobs in PostgreSQL.

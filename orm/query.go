@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/database/raw"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/database/raw"
 )
 
 type querier interface {

@@ -3,7 +3,7 @@ package module_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/module"
+	"github.com/baibanser/modra/module"
 )
 
 func ExampleNew() {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/queue"
+	"github.com/baibanser/modra/queue"
 )
 
 type memDriver struct {

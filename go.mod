@@ -1,4 +1,4 @@
-module github.com/modra-framework/modra
+module github.com/baibanser/modra
 
 go 1.27.5
 

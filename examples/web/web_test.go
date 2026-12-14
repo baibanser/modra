@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/session"
-	"github.com/modra-framework/modra/testkit"
-	"github.com/modra-framework/modra/validation"
-	"github.com/modra-framework/modra/view"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/session"
+	"github.com/baibanser/modra/testkit"
+	"github.com/baibanser/modra/validation"
+	"github.com/baibanser/modra/view"
 )
 
 var csrfPattern = regexp.MustCompile(`name="_csrf" value="([^"]+)"`)

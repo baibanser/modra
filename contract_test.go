@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
+	"github.com/baibanser/modra"
 )
 
 func TestRepositoryContract(t *testing.T) {

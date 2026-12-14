@@ -12,10 +12,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/modra-framework/modra/console"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/internal/contract"
-	"github.com/modra-framework/modra/internal/manifest"
+	"github.com/baibanser/modra/console"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/internal/contract"
+	"github.com/baibanser/modra/internal/manifest"
 )
 
 type moduleListEntry struct {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/modra-framework/modra/observability"
+	"github.com/baibanser/modra/observability"
 )
 
 func ExampleNew() {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/testkit"
 )
 
 type countUser struct {

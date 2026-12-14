@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/modra-framework/modra/scheduler"
+	"github.com/baibanser/modra/scheduler"
 )
 
 func ExampleNext() {

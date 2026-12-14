@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/testkit"
 )
 
 func tableExists(t *testing.T, db *database.DB, name string) bool {

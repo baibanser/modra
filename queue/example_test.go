@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/modra-framework/modra/queue"
+	"github.com/baibanser/modra/queue"
 )
 
 func ExampleJob() {

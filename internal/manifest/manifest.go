@@ -7,8 +7,8 @@ import (
 	"io"
 	"sort"
 
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/routing"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/routing"
 )
 
 // SchemaVersion is the manifest schema version written by api:dump.

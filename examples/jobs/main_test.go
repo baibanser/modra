@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/testkit"
 )
 
 func TestJobsExampleFlow(t *testing.T) {

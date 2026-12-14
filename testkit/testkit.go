@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/config"
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/module"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/config"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/module"
 )
 
 type appConfig struct {

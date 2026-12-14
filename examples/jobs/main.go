@@ -10,16 +10,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/console"
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/event"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/queue"
-	"github.com/modra-framework/modra/queue/outbox"
-	"github.com/modra-framework/modra/queue/postgres"
-	"github.com/modra-framework/modra/scheduler"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/console"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/event"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/queue"
+	"github.com/baibanser/modra/queue/outbox"
+	"github.com/baibanser/modra/queue/postgres"
+	"github.com/baibanser/modra/scheduler"
 )
 
 type jobRequested struct {

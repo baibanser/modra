@@ -11,10 +11,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/session"
-	"github.com/modra-framework/modra/validation"
-	"github.com/modra-framework/modra/view"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/session"
+	"github.com/baibanser/modra/validation"
+	"github.com/baibanser/modra/view"
 )
 
 func main() {

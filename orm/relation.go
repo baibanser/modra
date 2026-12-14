@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/modra-framework/modra/database"
+	"github.com/baibanser/modra/database"
 )
 
 func (q *Query[T]) preload(ctx context.Context, items []T) error {

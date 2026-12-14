@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/modra-framework/modra/internal/manifest"
+	"github.com/baibanser/modra/internal/manifest"
 )
 
 // FrameworkModulePath is the Go module path of the Modra framework repository.
-const FrameworkModulePath = "github.com/modra-framework/modra"
+const FrameworkModulePath = "github.com/baibanser/modra"
 
 type packageInfo struct {
 	Dir             string

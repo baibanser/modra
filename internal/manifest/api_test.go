@@ -249,15 +249,15 @@ func TestScanAPIRepository(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"github.com/modra-framework/modra",
-		"github.com/modra-framework/modra/console",
-		"github.com/modra-framework/modra/database/schema",
+		"github.com/baibanser/modra",
+		"github.com/baibanser/modra/console",
+		"github.com/baibanser/modra/database/schema",
 	} {
 		if !seen[want] {
 			t.Errorf("missing package %q in repository scan", want)
 		}
 	}
-	if got := stabilityFor("github.com/modra-framework/modra"); got != "frozen" {
+	if got := stabilityFor("github.com/baibanser/modra"); got != "frozen" {
 		t.Fatalf("root stability = %q", got)
 	}
 	if got := stabilityFor("example.com/app"); got != "provisional" {
@@ -265,7 +265,7 @@ func TestScanAPIRepository(t *testing.T) {
 	}
 	var migrationPkg *APIPackage
 	for i := range api.Packages {
-		if api.Packages[i].Path == "github.com/modra-framework/modra/database/migration" {
+		if api.Packages[i].Path == "github.com/baibanser/modra/database/migration" {
 			migrationPkg = &api.Packages[i]
 			break
 		}

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 func ExampleNew() {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/web"
 )
 
 func snapshotHandler(c *web.Context) error { return c.String(http.StatusOK, "ok") }

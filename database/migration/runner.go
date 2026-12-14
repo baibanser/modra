@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/modra-framework/modra/database"
+	"github.com/baibanser/modra/database"
 )
 
 const (

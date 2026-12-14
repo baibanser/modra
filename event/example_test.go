@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/modra-framework/modra/event"
+	"github.com/baibanser/modra/event"
 )
 
 type ExampleEvent struct {

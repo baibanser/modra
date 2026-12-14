@@ -8,9 +8,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/database/migration"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/database/migration"
 )
 
 func main() {

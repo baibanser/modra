@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/modra-framework/modra/database/raw"
+	"github.com/baibanser/modra/database/raw"
 )
 
 type sqlBuilder struct {

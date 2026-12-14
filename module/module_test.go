@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 func testContext(method, target string) (*web.Context, *httptest.ResponseRecorder) {

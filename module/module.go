@@ -6,11 +6,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/modra-framework/modra/console"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/event"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/console"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/event"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)

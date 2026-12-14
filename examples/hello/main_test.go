@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/testkit"
 )
 
 func TestHelloRoutes(t *testing.T) {

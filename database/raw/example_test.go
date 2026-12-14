@@ -3,7 +3,7 @@ package raw_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/database/raw"
+	"github.com/baibanser/modra/database/raw"
 )
 
 func ExampleSQL() {

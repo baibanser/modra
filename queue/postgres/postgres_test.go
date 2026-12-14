@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/queue"
-	"github.com/modra-framework/modra/queue/postgres"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/queue"
+	"github.com/baibanser/modra/queue/postgres"
+	"github.com/baibanser/modra/testkit"
 )
 
 func setupQueue(t *testing.T) (*database.DB, *postgres.Driver, *queue.Queue) {

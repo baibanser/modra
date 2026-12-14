@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/modra-framework/modra"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/testkit"
+	"github.com/baibanser/modra"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/testkit"
 )
 
 func TestCLICheckPackages(t *testing.T) {
@@ -269,7 +269,7 @@ func ExampleExported() {
 	}
 	err = app.RunConsole(ctx, []string{"check", "api", "--out", "modra.api.json", "--root", ".", "--base", frozenPath})
 	if err == nil || !strings.Contains(err.Error(), "breaking API change in frozen symbol") ||
-		!strings.Contains(err.Error(), "github.com/modra-framework/modra.App.Boot") {
+		!strings.Contains(err.Error(), "github.com/baibanser/modra.App.Boot") {
 		t.Fatalf("frozen baseline err = %v", err)
 	}
 }

@@ -3,7 +3,7 @@ package session_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/session"
+	"github.com/baibanser/modra/session"
 )
 
 func ExampleNew() {

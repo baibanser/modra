@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/web"
 )
 
 // Config configures a cookie session manager.

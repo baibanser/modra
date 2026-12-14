@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/modra-framework/modra/console"
+	"github.com/baibanser/modra/console"
 )
 
 // RunConsole configures the App when needed and runs a built-in or module

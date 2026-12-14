@@ -3,11 +3,11 @@ package main
 import (
 	"net/http"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/database/migration"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/database/migration"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 type apiConfig struct {

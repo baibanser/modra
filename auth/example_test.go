@@ -3,7 +3,7 @@ package auth_test
 import (
 	"fmt"
 
-	"github.com/modra-framework/modra/auth"
+	"github.com/baibanser/modra/auth"
 )
 
 func ExamplePasswordHasher() {

@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/modra-framework/modra/database"
-	"github.com/modra-framework/modra/module"
-	"github.com/modra-framework/modra/orm"
-	"github.com/modra-framework/modra/routing"
-	"github.com/modra-framework/modra/web"
+	"github.com/baibanser/modra/database"
+	"github.com/baibanser/modra/module"
+	"github.com/baibanser/modra/orm"
+	"github.com/baibanser/modra/routing"
+	"github.com/baibanser/modra/web"
 )
 
 type Post struct {
