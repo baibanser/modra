@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/modra-framework/modra/database"
 	"github.com/modra-framework/modra/module"
+	"github.com/modra-framework/modra/orm"
 	"github.com/modra-framework/modra/routing"
 	"github.com/modra-framework/modra/web"
 )
@@ -16,11 +18,13 @@ type Post struct {
 	Title     string    `db:"title" json:"title"`
 	Body      string    `db:"body" json:"body"`
 	Published bool      `db:"published" json:"published"`
-	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	CreatedAt time.Time `db:"created_at" json:"created_at" orm:"createdAt"`
 }
 
+func (*Post) TableName() string { return "posts" }
+
 type blogHandler struct {
-	db *database.DB
+	posts *orm.Model[Post]
 }
 
 type postInput struct {
@@ -29,16 +33,8 @@ type postInput struct {
 	Published bool   `json:"published"`
 }
 
-type postPage struct {
-	Items []Post `json:"items"`
-	Page  int    `json:"page"`
-	Size  int    `json:"size"`
-	Pages int    `json:"pages"`
-	Total int64  `json:"total"`
-}
-
 func newModule(db *database.DB) *module.Module {
-	h := &blogHandler{db: db}
+	h := &blogHandler{posts: orm.NewModel[Post](db)}
 	return module.New("blog",
 		module.Prefix(""),
 		module.Migrations(blogMigrationSource()),
@@ -65,22 +61,13 @@ func (h *blogHandler) list(c *web.Context) error {
 		size = 100
 	}
 
-	posts := make([]Post, 0)
-	meta, err := h.db.Table("posts").
-		Select("id", "title", "body", "published", "created_at").
+	result, err := h.posts.Query().
 		OrderBy("id", database.Desc).
-		Paginate(c.Context(), page, size, &posts)
+		Paginate(c.Context(), page, size)
 	if err != nil {
 		return err
 	}
-
-	return c.JSON(http.StatusOK, postPage{
-		Items: posts,
-		Page:  meta.Page,
-		Size:  meta.Size,
-		Pages: meta.Pages,
-		Total: meta.Total,
-	})
+	return c.JSON(http.StatusOK, result)
 }
 
 func (h *blogHandler) show(c *web.Context) error {
@@ -88,11 +75,9 @@ func (h *blogHandler) show(c *web.Context) error {
 	if err != nil {
 		return err
 	}
-	var post Post
-	if err := h.db.Table("posts").
-		Select("id", "title", "body", "published", "created_at").
-		FindByID(c.Context(), id, &post); err != nil {
-		return err
+	post, err := h.posts.Query().FindByID(c.Context(), id)
+	if err != nil {
+		return mapNotFound(err)
 	}
 	return c.JSON(http.StatusOK, post)
 }
@@ -105,15 +90,11 @@ func (h *blogHandler) create(c *web.Context) error {
 	if err := validatePost(in); err != nil {
 		return err
 	}
-	id, err := h.db.Table("posts").InsertGetID(c.Context(), map[string]any{
-		"title":     in.Title,
-		"body":      in.Body,
-		"published": in.Published,
-	})
-	if err != nil {
+	post := Post{Title: in.Title, Body: in.Body, Published: in.Published}
+	if err := h.posts.Create(c.Context(), &post); err != nil {
 		return err
 	}
-	return c.JSON(http.StatusCreated, map[string]any{"id": id})
+	return c.JSON(http.StatusCreated, map[string]any{"id": post.ID})
 }
 
 func (h *blogHandler) update(c *web.Context) error {
@@ -128,16 +109,9 @@ func (h *blogHandler) update(c *web.Context) error {
 	if err := validatePost(in); err != nil {
 		return err
 	}
-	tag, err := h.db.Table("posts").WhereEq("id", id).Update(c.Context(), map[string]any{
-		"title":     in.Title,
-		"body":      in.Body,
-		"published": in.Published,
-	})
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return web.ErrNotFound
+	post := Post{ID: id, Title: in.Title, Body: in.Body, Published: in.Published}
+	if err := h.posts.Save(c.Context(), &post); err != nil {
+		return mapNotFound(err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -147,14 +121,17 @@ func (h *blogHandler) delete(c *web.Context) error {
 	if err != nil {
 		return err
 	}
-	tag, err := h.db.Table("posts").WhereEq("id", id).Delete(c.Context())
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return web.ErrNotFound
+	if err := h.posts.Delete(c.Context(), id); err != nil {
+		return mapNotFound(err)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+func mapNotFound(err error) error {
+	if errors.Is(err, database.ErrNoRows) {
+		return web.ErrNotFound
+	}
+	return err
 }
 
 func validatePost(in postInput) error {

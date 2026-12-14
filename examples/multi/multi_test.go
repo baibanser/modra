@@ -31,6 +31,7 @@ func setupMulti(t *testing.T) *modra.App {
 		t,
 		testkit.WithModules(adminMod, apiMod),
 		testkit.WithConfig(config.New(multiConfigData())),
+		testkit.WithAppOptions(modra.DB("", db)),
 	)
 }
 

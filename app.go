@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/modra-framework/modra/config"
+	"github.com/modra-framework/modra/database"
 	"github.com/modra-framework/modra/internal/lifecycle"
 	"github.com/modra-framework/modra/module"
 	"github.com/modra-framework/modra/routing"
@@ -28,6 +29,7 @@ type App struct {
 	middleware []web.Middleware
 	validator  web.Validator
 	renderer   web.Renderer
+	dbs        map[string]*database.DB
 
 	handler http.Handler
 
@@ -52,6 +54,20 @@ func Config(v *config.View) Option {
 		if v != nil {
 			a.cfg = v
 		}
+	}
+}
+
+// DB registers a caller-opened database. name=="" is the default database.
+// The App pings registered DBs on Boot and closes them on Shutdown.
+func DB(name string, db *database.DB) Option {
+	return func(a *App) {
+		if db == nil {
+			return
+		}
+		if a.dbs == nil {
+			a.dbs = make(map[string]*database.DB)
+		}
+		a.dbs[name] = db
 	}
 }
 
@@ -98,6 +114,7 @@ func New(opts ...Option) *App {
 		router: routing.New(),
 		cfg:    config.New(nil),
 		lm:     lifecycle.New(),
+		dbs:    make(map[string]*database.DB),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -116,6 +133,24 @@ func (a *App) Logger() *slog.Logger { return a.logger }
 
 // Config returns the App configuration snapshot.
 func (a *App) Config() *config.View { return a.cfg }
+
+// DB returns the default database, or nil when none is registered.
+func (a *App) DB() *database.DB {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.dbs[""]
+}
+
+// NamedDB returns a named database.
+func (a *App) NamedDB(name string) (*database.DB, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	db, ok := a.dbs[name]
+	if !ok || db == nil {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownDB, name)
+	}
+	return db, nil
+}
 
 // Router returns the App router. It is frozen after Configure.
 func (a *App) Router() *routing.Router { return a.router }
@@ -318,6 +353,10 @@ func (a *App) bootModules(ctx context.Context) error {
 	a.booted = nil
 	a.mu.Unlock()
 
+	if err := a.pingDBs(ctx); err != nil {
+		return err
+	}
+
 	for _, m := range a.modules {
 		if err := ctx.Err(); err != nil {
 			a.rollbackBoot()
@@ -330,6 +369,22 @@ func (a *App) bootModules(ctx context.Context) error {
 		a.mu.Lock()
 		a.booted = append(a.booted, m)
 		a.mu.Unlock()
+	}
+	return nil
+}
+
+func (a *App) pingDBs(ctx context.Context) error {
+	a.mu.Lock()
+	dbs := make(map[string]*database.DB, len(a.dbs))
+	for name, db := range a.dbs {
+		dbs[name] = db
+	}
+	a.mu.Unlock()
+
+	for name, db := range dbs {
+		if err := db.Ping(ctx); err != nil {
+			return fmt.Errorf("database %q ping: %w", name, err)
+		}
 	}
 	return nil
 }
@@ -391,6 +446,18 @@ func (a *App) shutdown(ctx context.Context) error {
 		if err := booted[i].Shutdown(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("module %q shutdown: %w", booted[i].Name(), err))
 		}
+	}
+
+	a.mu.Lock()
+	dbs := make(map[string]*database.DB, len(a.dbs))
+	for name, db := range a.dbs {
+		dbs[name] = db
+	}
+	a.dbs = make(map[string]*database.DB)
+	a.mu.Unlock()
+
+	for _, db := range dbs {
+		db.Close()
 	}
 	return errors.Join(errs...)
 }

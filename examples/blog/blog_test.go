@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modra-framework/modra"
 	"github.com/modra-framework/modra/database/migration"
+	"github.com/modra-framework/modra/orm"
 	"github.com/modra-framework/modra/testkit"
 )
 
@@ -18,10 +20,13 @@ func setupBlog(t *testing.T) *httptest.Server {
 	t.Helper()
 	db := testkit.NewDB(t)
 	ctx := context.Background()
-	if err := migration.NewRunner(db).Up(ctx, blogMigrationSource()); err != nil {
+	if err := migration.RunCLI(ctx, db, []migration.Source{blogMigrationSource()}, []string{"migrate"}, io.Discard); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	app := testkit.NewApp(t, testkit.WithModules(newModule(db)))
+	app := testkit.NewApp(t,
+		testkit.WithModules(newModule(db)),
+		testkit.WithAppOptions(modra.DB("", db)),
+	)
 	srv := httptest.NewServer(app.Handler())
 	t.Cleanup(srv.Close)
 	return srv
@@ -69,7 +74,7 @@ func TestBlogCRUD(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("list status = %d, body = %s", resp.StatusCode, body)
 	}
-	var page postPage
+	var page orm.Page[Post]
 	if err := json.Unmarshal(body, &page); err != nil {
 		t.Fatal(err)
 	}

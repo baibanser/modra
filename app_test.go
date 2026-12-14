@@ -15,6 +15,7 @@ import (
 	"github.com/modra-framework/modra/config"
 	"github.com/modra-framework/modra/module"
 	"github.com/modra-framework/modra/routing"
+	"github.com/modra-framework/modra/testkit"
 	"github.com/modra-framework/modra/web"
 )
 
@@ -463,4 +464,61 @@ func TestAppDefaultConfig(t *testing.T) {
 	if _, ok := cfg.Sub("modules").Get("x"); ok {
 		t.Fatal("default modules view should be empty")
 	}
+}
+
+func TestAppDBLifecycle(t *testing.T) {
+	db := testkit.NewDB(t)
+	app := modra.New(modra.DB("", db), modra.Logger(discardLogger()))
+	if app.DB() != db {
+		t.Fatal("App.DB should return the registered default DB")
+	}
+	if _, err := app.NamedDB("missing"); !errors.Is(err, modra.ErrUnknownDB) {
+		t.Fatalf("NamedDB missing = %v", err)
+	}
+
+	ctx := context.Background()
+	if err := app.Configure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Boot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if app.DB() != nil {
+		t.Fatal("App.DB should be nil after Shutdown")
+	}
+	if _, err := db.Exec(ctx, `select 1`); err == nil {
+		t.Fatal("database should be closed after App.Shutdown")
+	}
+}
+
+func TestAppNamedDB(t *testing.T) {
+	db := testkit.NewDB(t)
+	app := modra.New(modra.DB("analytics", db), modra.Logger(discardLogger()))
+	got, err := app.NamedDB("analytics")
+	if err != nil || got != db {
+		t.Fatalf("NamedDB = %v, %v", got, err)
+	}
+	if app.DB() != nil {
+		t.Fatal("default DB should be nil when only a named DB is registered")
+	}
+}
+
+func TestAppDBPingFailure(t *testing.T) {
+	db := testkit.NewDB(t)
+	db.Close()
+	app := modra.New(modra.DB("", db), modra.Logger(discardLogger()))
+	ctx := context.Background()
+	if err := app.Configure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Boot(ctx); err == nil {
+		t.Fatal("Boot should fail when the DB is closed")
+	}
+	if app.State() != modra.StateFailed {
+		t.Fatalf("state = %s, want failed", app.State())
+	}
+	_ = app.Shutdown(ctx)
 }

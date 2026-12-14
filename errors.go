@@ -1,6 +1,10 @@
 package modra
 
-import "github.com/modra-framework/modra/internal/lifecycle"
+import (
+	"errors"
+
+	"github.com/modra-framework/modra/internal/lifecycle"
+)
 
 // State is the App lifecycle state.
 type State = lifecycle.State
@@ -20,4 +24,6 @@ var (
 	ErrAlreadyBooted = lifecycle.ErrAlreadyBooted
 	// ErrInvalidState is returned when a lifecycle transition is not allowed.
 	ErrInvalidState = lifecycle.ErrInvalidState
+	// ErrUnknownDB is returned by NamedDB for an unregistered name.
+	ErrUnknownDB = errors.New("modra: database not registered")
 )

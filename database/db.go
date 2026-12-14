@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -12,14 +13,16 @@ import (
 
 // DB is a PostgreSQL connection pool wrapper.
 type DB struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
+	closeOnce sync.Once
 }
 
-// Close closes the pool. It is safe to call once.
+// Close closes the pool. It is idempotent.
 func (db *DB) Close() {
-	if db != nil && db.pool != nil {
-		db.pool.Close()
+	if db == nil || db.pool == nil {
+		return
 	}
+	db.closeOnce.Do(func() { db.pool.Close() })
 }
 
 // Ping verifies connectivity.

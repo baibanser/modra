@@ -4,11 +4,11 @@ Modern Go application framework with a ThinkPHP 5.1-style developer experience, 
 
 ## Status
 
-`v0.4` — Web Alpha. Validation, encrypted cookie sessions, CSRF, and `html/template` views are implemented. P0 APIs remain frozen; `validation`/`session`/`view` are provisional until v0.5.
+`v0.5a` — Data Layer Closeout. ORM, App-managed DB lifecycle, migration rollback/CLI, and a minimal schema builder are implemented. P0 APIs remain frozen; `orm`/`database/schema`/`validation`/`session`/`view` are provisional until v0.5c.
 
 Implemented:
 
-- `modra`: App lifecycle (`New` / `Configure` / `Boot` / `RunHTTP` / `Shutdown`), `Handler`, state, `Config`, global middleware, validator/renderer injection.
+- `modra`: App lifecycle (`New` / `Configure` / `Boot` / `RunHTTP` / `Shutdown`), `Handler`, state, `Config`, global middleware, validator/renderer injection, and registered DB lifecycle (`DB` option, `App.DB`, `App.NamedDB`).
 - `module`: application modules with prefix, dependencies, middleware, migrations, config targets, boot/shutdown.
 - `web`: `Context`, JSON/HTML/Redirect/NoContent, strict `BindJSON`, `Validate`, cookies, session access, unified errors, request ID, recovery, `ErrNoRows` → 404.
 - `routing`: methods, groups, params, wildcards, `Where`, 404/405, route names, conflict detection.
@@ -16,12 +16,14 @@ Implemented:
 - `validation`: `validate` tags, field errors, 422.
 - `session`: AES-GCM cookie sessions, regenerate/destroy, CSRF.
 - `view`: `html/template` layout/content/partials with auto-escaping.
-- `database`: PostgreSQL pool, `Rows/Row`, `Tx`, Query Builder, scanning, pagination.
+- `database`: PostgreSQL pool, `Rows/Row`, `Tx`, Query Builder, scanning, pagination, `InsertGet`.
 - `database/raw`: raw SQL / raw order types.
-- `database/migration`: SQL migrations, version table, advisory lock, checksum.
+- `database/migration`: SQL migrations, version table, advisory lock, checksum, `Down`/rollback, `RunCLI` (`migrate`/`status`/`rollback`).
+- `database/schema`: single-statement `Create`/`Drop` with a small `Blueprint`.
+- `orm`: typed `Model[T]`/`Query[T]`, CRUD, timestamps, hooks, soft delete, HasOne/HasMany/BelongsTo preloading, `WithTx`.
 - `testkit`: isolated test Apps, schema-per-test DBs, App options.
 
-Not yet: ORM (spike done, v0.5), App.DB, Migration Down/CLI, Schema Builder, cache/auth/storage/console/manifest generation.
+Not yet: BelongsToMany/polymorphic relations, schema alter/drift/index builder, migration `fresh`/generator, cache/auth/storage/console, and manifest generation (v0.5b/v0.5c).
 
 ## Quick start
 
@@ -83,7 +85,7 @@ curl -i -X PUT http://localhost:8080/posts/1 \
 curl -i -X DELETE http://localhost:8080/posts/1
 ```
 
-Migrations run automatically on startup and are idempotent.
+Migrations run automatically on startup through `migration.RunCLI` and are idempotent. The example uses the ORM (`orm.NewModel[Post]`) and registers the database with `modra.DB`; the App closes the pool on shutdown.
 
 ## Test
 
@@ -113,7 +115,7 @@ Architecture notes and planning documents are intentionally kept outside this re
 
 - `examples/hello` — minimal HTTP app.
 - `examples/multi` — admin/api modules with config and migrations.
-- `examples/blog` — PostgreSQL CRUD.
+- `examples/blog` — PostgreSQL CRUD with the ORM.
 - `examples/web` — login, form validation, session, CSRF, templates.
 
 ## License

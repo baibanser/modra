@@ -26,6 +26,7 @@ type Status struct {
 	Module          string
 	Name            string
 	Applied         bool
+	Dirty           bool
 	Checksum        string
 	AppliedChecksum string
 	Batch           int

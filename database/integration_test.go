@@ -241,3 +241,33 @@ func TestScanNullIntoMap(t *testing.T) {
 		t.Fatalf("note = %#v, want nil", note)
 	}
 }
+
+func TestInsertGet(t *testing.T) {
+	db := testkit.NewDB(t)
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, `create table things (id uuid primary key default uuidv7(), name text not null)`); err != nil {
+		t.Fatal(err)
+	}
+
+	var id string
+	if err := db.Table("things").InsertGet(ctx, map[string]any{"name": "a"}, "id", &id); err != nil {
+		t.Fatalf("InsertGet: %v", err)
+	}
+	if id == "" {
+		t.Fatal("expected uuid")
+	}
+
+	var name string
+	if err := db.QueryRow(ctx, `select name from things where id = $1`, id).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "a" {
+		t.Fatalf("name = %q", name)
+	}
+}
+
+func TestCloseIdempotent(t *testing.T) {
+	db := testkit.NewDB(t)
+	db.Close()
+	db.Close()
+}

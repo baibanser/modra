@@ -307,7 +307,7 @@ func buildExists(q *Query) (string, []any, error) {
 	return b.b.String(), b.args, nil
 }
 
-func buildInsert(q *Query, values map[string]any, returning bool) (string, []any, error) {
+func buildInsert(q *Query, values map[string]any, returningColumn string) (string, []any, error) {
 	if q.err != nil {
 		return "", nil, q.err
 	}
@@ -347,8 +347,13 @@ func buildInsert(q *Query, values map[string]any, returning bool) (string, []any
 		b.write(b.placeholder(values[k]))
 	}
 	b.write(")")
-	if returning {
-		b.write(` RETURNING "id"`)
+	if returningColumn != "" {
+		col, err := quoteIdent(returningColumn, false)
+		if err != nil {
+			return "", nil, err
+		}
+		b.write(" RETURNING ")
+		b.write(col)
 	}
 	return b.b.String(), b.args, nil
 }

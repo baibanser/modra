@@ -34,26 +34,27 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
 
 	app := modra.New(
 		modra.Modules(newModule(db)),
+		modra.DB("", db),
 		modra.Logger(logger),
 	)
-	if err := app.Configure(ctx); err != nil {
-		return err
-	}
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = app.Shutdown(shutdownCtx)
 	}()
 
+	if err := app.Configure(ctx); err != nil {
+		return err
+	}
+
 	var sources []migration.Source
 	for _, m := range app.Modules() {
 		sources = append(sources, m.MigrationSources()...)
 	}
-	if err := migration.NewRunner(db).Up(ctx, sources...); err != nil {
+	if err := migration.RunCLI(ctx, db, sources, []string{"migrate"}, os.Stdout); err != nil {
 		return err
 	}
 

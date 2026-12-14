@@ -84,7 +84,7 @@ func TestBuildJoinGroupHaving(t *testing.T) {
 
 func TestBuildInsert(t *testing.T) {
 	q := newQuery(nil, "users")
-	sql, args, err := buildInsert(q, map[string]any{"name": "a", "status": 1}, false)
+	sql, args, err := buildInsert(q, map[string]any{"name": "a", "status": 1}, "")
 	if err != nil {
 		t.Fatalf("buildInsert: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestBuildInsert(t *testing.T) {
 
 func TestBuildInsertGetID(t *testing.T) {
 	q := newQuery(nil, "users")
-	sql, _, err := buildInsert(q, map[string]any{"name": "a"}, true)
+	sql, _, err := buildInsert(q, map[string]any{"name": "a"}, "id")
 	if err != nil {
 		t.Fatalf("buildInsert: %v", err)
 	}

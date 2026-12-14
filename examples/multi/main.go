@@ -35,7 +35,6 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
 
 	cfg := config.New(map[string]any{
 		"modules": map[string]any{
@@ -51,16 +50,18 @@ func run(logger *slog.Logger) error {
 	app := modra.New(
 		modra.Modules(newAdminModule(db), newAPIModule(db)),
 		modra.Config(cfg),
+		modra.DB("", db),
 		modra.Logger(logger),
 	)
-	if err := app.Configure(ctx); err != nil {
-		return err
-	}
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = app.Shutdown(shutdownCtx)
 	}()
+
+	if err := app.Configure(ctx); err != nil {
+		return err
+	}
 
 	var sources []migration.Source
 	for _, m := range app.Modules() {

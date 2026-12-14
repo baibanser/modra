@@ -504,11 +504,20 @@ func (q *Query) Exists(ctx context.Context) (bool, error) {
 
 // Insert inserts one row.
 func (q *Query) Insert(ctx context.Context, values map[string]any) (pgconn.CommandTag, error) {
-	sql, args, err := buildInsert(q, values, false)
+	sql, args, err := buildInsert(q, values, "")
 	if err != nil {
 		return pgconn.CommandTag{}, err
 	}
 	return q.exec.Exec(ctx, sql, args...)
+}
+
+// InsertGet inserts one row and scans a single RETURNING column into dest.
+func (q *Query) InsertGet(ctx context.Context, values map[string]any, column string, dest any) error {
+	sql, args, err := buildInsert(q, values, column)
+	if err != nil {
+		return err
+	}
+	return q.exec.QueryRow(ctx, sql, args...).Scan(dest)
 }
 
 // InsertMany inserts multiple rows with the given columns.
@@ -522,12 +531,8 @@ func (q *Query) InsertMany(ctx context.Context, columns []string, rows [][]any) 
 
 // InsertGetID inserts one row and returns its "id" column.
 func (q *Query) InsertGetID(ctx context.Context, values map[string]any) (int64, error) {
-	sql, args, err := buildInsert(q, values, true)
-	if err != nil {
-		return 0, err
-	}
 	var id int64
-	if err := q.exec.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+	if err := q.InsertGet(ctx, values, "id", &id); err != nil {
 		return 0, err
 	}
 	return id, nil
