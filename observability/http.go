@@ -1,6 +1,9 @@
 package observability
 
 import (
+	"bufio"
+	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -36,6 +39,41 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if h, ok := w.ResponseWriter.(http.Hijacker); ok {
+		return h.Hijack()
+	}
+	return nil, nil, http.ErrNotSupported
+}
+
+func (w *statusWriter) Push(target string, opts *http.PushOptions) error {
+	if p, ok := w.ResponseWriter.(http.Pusher); ok {
+		return p.Push(target, opts)
+	}
+	return http.ErrNotSupported
+}
+
+func (w *statusWriter) ReadFrom(r io.Reader) (int64, error) {
+	if !w.wrote {
+		w.status = http.StatusOK
+		w.wrote = true
+	}
+	if rf, ok := w.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(r)
+	}
+	return io.Copy(w.ResponseWriter, r)
+}
+
 // HTTPMiddleware creates a server span and request metrics for HTTP handlers.
 // It should run after RequestID and outside ErrorHandler so status codes written
 // by the error handler are observed.
@@ -45,15 +83,17 @@ func (t *Telemetry) HTTPMiddleware() web.Middleware {
 			return next
 		}
 		tracer := t.Tracer("modra/http")
-		start := time.Now()
 		return func(c *web.Context) error {
+			start := time.Now()
 			req := c.Request()
-			ctx := t.propagator.Extract(c.Context(), propagation.HeaderCarrier(req.Header))
+			ctx := c.Context()
+			if t.propagator != nil {
+				ctx = t.propagator.Extract(ctx, propagation.HeaderCarrier(req.Header))
+			}
 			ctx, span := tracer.Start(ctx, "HTTP "+req.Method,
 				trace.WithSpanKind(trace.SpanKindServer),
 				trace.WithAttributes(stringAttrs(
 					"http.request.method", req.Method,
-					"url.path", req.URL.Path,
 				)...),
 			)
 			defer span.End()
@@ -69,7 +109,7 @@ func (t *Telemetry) HTTPMiddleware() web.Middleware {
 			}
 			route := c.RouteName()
 			if route == "" {
-				route = req.URL.Path
+				route = "unmatched"
 			}
 			attrs := []attribute.KeyValue{
 				attribute.String("http.request.method", req.Method),

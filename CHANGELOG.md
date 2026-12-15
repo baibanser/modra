@@ -6,6 +6,49 @@ All notable changes to Modra are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-15
+
+Patch release focused on lifecycle concurrency, security, and correctness
+fixes. Public API signatures remain compatible with `v0.8.0`.
+
+### Fixed
+
+- Lifecycle Boot/Shutdown callers now all receive the shared result; repeated
+  Shutdown calls return the first error instead of nil.
+- Configure is gated until completion so concurrent Boot/Shutdown cannot see a
+  half-initialized App; failed Configure moves directly to failed state.
+- RunHTTP registers the server and background handles atomically and aggregates
+  cleanup errors from every exit path.
+- Shutdown cancels background components before draining HTTP and skips closing
+  modules/databases when a background component fails to stop before the
+  deadline.
+- RunConsole rejects stopped/stopping apps and no longer mistakes an option
+  value such as `--out --help` for a help flag.
+- HTTP observability records per-request duration (previously time since
+  middleware construction), uses an `unmatched` route label instead of raw URL
+  paths, and passes through Flusher/Hijacker/Pusher/ReaderFrom/Unwrap on
+  response writers. Zero-value Telemetry is safe.
+- `database.Config.QueryTracer` is applied to pgx connections.
+- SQL OR conditions are parenthesized into groups, preventing ORM soft-delete
+  filters (and other appended filters) from being bypassed by OR precedence.
+- `DB.Transaction` rolls back on panic and uses a cancellation-independent
+  timeout for rollback; `Tx` commit/rollback state is mutex-protected and no
+  longer reports failed or duplicate operations as success.
+- Migration advisory-lock handling resets `lock_timeout` even when lock
+  acquisition fails and discards connections whose lock state cannot be reset.
+- CSRF form tokens are read only from the request body (query-string tokens are
+  rejected) and multipart requests require the `X-CSRF-Token` header.
+- Cookie sessions only emit `Set-Cookie` when changed, reject oversized inbound
+  cookies, and return an explicit 500 instead of silently succeeding when the
+  cookie cannot be encoded.
+
+### Security
+
+- `auth.Require` rejects guards returning a nil user or empty user ID and maps
+  `auth.ErrForbidden` to HTTP 403.
+- Route `Where` constraints match the entire parameter value and empty path
+  parameters no longer match parameter routes.
+
 ## [0.8.0] - 2026-12-15
 
 Release candidate: the entire public API is frozen and the security audit
@@ -121,7 +164,8 @@ follow-ups are included.
 - Core runtime: `App` lifecycle, modules, config, routing, `web` context,
   middleware, and `testkit`.
 
-[Unreleased]: https://github.com/baibanser/modra/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/baibanser/modra/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/baibanser/modra/releases/tag/v0.8.1
 [0.8.0]: https://github.com/baibanser/modra/releases/tag/v0.8.0
 [0.7.0]: https://github.com/baibanser/modra/releases/tag/v0.7.0
 [0.6.0]: https://github.com/baibanser/modra/releases/tag/v0.6.0

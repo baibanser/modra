@@ -1,6 +1,6 @@
 {
   "schema": "modra.modules/v1",
-  "framework": "v0.8.0",
+  "framework": "v0.8.1",
   "modules": [],
   "api": {
     "packages": [
@@ -1195,7 +1195,7 @@
           {
             "name": "Tx",
             "kind": "type",
-            "signature": "type Tx struct {\n\ttx   pgx.Tx\n\tdone bool\n}",
+            "signature": "type Tx struct {\n\ttx    pgx.Tx\n\tmu    sync.Mutex\n\tstate txState\n\terr   error\n}",
             "stability": "frozen"
           },
           {
@@ -2794,7 +2794,7 @@
           {
             "name": "Session",
             "kind": "type",
-            "signature": "type Session struct {\n\tmgr       *Manager\n\tid        string\n\tvalues    map[string]any\n\tdestroyed bool\n}",
+            "signature": "type Session struct {\n\tmgr       *Manager\n\tid        string\n\tvalues    map[string]any\n\tdestroyed bool\n\tdirty     bool\n}",
             "stability": "frozen"
           },
           {

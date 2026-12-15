@@ -241,3 +241,94 @@ func TestAppBackgroundErrorAndValidation(t *testing.T) {
 		t.Fatal("RunConsole started Background component")
 	}
 }
+
+func TestShutdownBackgroundTimeoutKeepsModuleOpen(t *testing.T) {
+	ctx := context.Background()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	moduleClosed := false
+	app := modra.New(
+		modra.Modules(module.New("m", module.Shutdown(func(context.Context) error {
+			moduleClosed = true
+			return nil
+		}))),
+		modra.Background("stuck", func(runCtx context.Context) error {
+			close(started)
+			<-release
+			return nil
+		}),
+		modra.Logger(discardLogger()),
+	)
+	if err := app.Configure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Boot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	runCtx, cancelRun := context.WithCancel(context.Background())
+	runDone := make(chan error, 1)
+	go func() { runDone <- app.RunHTTP(runCtx, "127.0.0.1:0") }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background did not start")
+	}
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancelShutdown()
+	err := app.Shutdown(shutdownCtx)
+	if err == nil || !strings.Contains(err.Error(), "background shutdown") {
+		t.Fatalf("Shutdown err = %v, want background shutdown error", err)
+	}
+	if moduleClosed {
+		t.Fatal("module was closed while background was still running")
+	}
+	close(release)
+	cancelRun()
+	select {
+	case <-runDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("RunHTTP did not stop")
+	}
+}
+
+func TestConfigureFailureDoesNotRegisterListeners(t *testing.T) {
+	ctx := context.Background()
+	bus := event.NewBus()
+	m := module.New("bad",
+		module.Routes(func(r *routing.Router) {
+			r.Get("/a", func(c *web.Context) error { return nil }).Name("dup")
+			r.Get("/b", func(c *web.Context) error { return nil }).Name("dup")
+		}),
+		module.Listeners(event.On("should-not-register", func(context.Context, welcomeEvent) error {
+			return nil
+		})),
+	)
+	app := modra.New(modra.Modules(m), modra.EventBus(bus), modra.Logger(discardLogger()))
+	if err := app.Configure(ctx); err == nil {
+		t.Fatal("expected route duplicate name error")
+	}
+	if names := bus.Names(); len(names) != 0 {
+		t.Fatalf("listeners registered on failed configure: %v", names)
+	}
+}
+
+func TestShutdownErrorIsPreserved(t *testing.T) {
+	ctx := context.Background()
+	stopErr := errors.New("stop failed")
+	app := modra.New(
+		modra.Modules(module.New("m", module.Shutdown(func(context.Context) error { return stopErr }))),
+		modra.Logger(discardLogger()),
+	)
+	if err := app.Configure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Boot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Shutdown(ctx); !errors.Is(err, stopErr) {
+		t.Fatalf("Shutdown err = %v, want stopErr", err)
+	}
+	if err := app.Shutdown(ctx); !errors.Is(err, stopErr) {
+		t.Fatalf("second Shutdown err = %v, want stopErr", err)
+	}
+}

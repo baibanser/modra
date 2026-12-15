@@ -117,7 +117,30 @@ func writeWhere(b *sqlBuilder, wheres []where) error {
 		return nil
 	}
 	b.write(" WHERE ")
-	for i, w := range wheres {
+	start := 0
+	firstGroup := true
+	for i := 1; i <= len(wheres); i++ {
+		if i < len(wheres) && wheres[i].or {
+			continue
+		}
+		if !firstGroup {
+			b.write(" AND ")
+		}
+		if err := writeWhereGroup(b, wheres[start:i]); err != nil {
+			return err
+		}
+		firstGroup = false
+		start = i
+	}
+	return nil
+}
+
+func writeWhereGroup(b *sqlBuilder, group []where) error {
+	if len(group) == 1 {
+		return writeWhereItem(b, group[0])
+	}
+	b.write("(")
+	for i, w := range group {
 		if i > 0 {
 			if w.or {
 				b.write(" OR ")
@@ -129,6 +152,7 @@ func writeWhere(b *sqlBuilder, wheres []where) error {
 			return err
 		}
 	}
+	b.write(")")
 	return nil
 }
 

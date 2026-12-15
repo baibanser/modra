@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -104,17 +105,40 @@ func (db *DB) Transaction(ctx context.Context, fn func(*Tx) error) error {
 	if fn == nil {
 		return errors.New("database: nil transaction function")
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if err := fn(tx); err != nil {
-		if rbErr := tx.Rollback(ctx); rbErr != nil {
-			return errors.Join(err, rbErr)
+
+	var fnErr error
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				rollbackWithTimeout(ctx, tx)
+				panic(recovered)
+			}
+		}()
+		fnErr = fn(tx)
+	}()
+	if fnErr != nil {
+		if rbErr := rollbackWithTimeout(ctx, tx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
+			return errors.Join(fnErr, rbErr)
 		}
+		return fnErr
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return nil
+}
+
+func rollbackWithTimeout(ctx context.Context, tx *Tx) error {
+	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return tx.Rollback(rollbackCtx)
 }
 
 // Table starts a Query Builder query against a table.

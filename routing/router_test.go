@@ -201,3 +201,37 @@ func TestTrailingSlashStrict(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNotFound", err)
 	}
 }
+
+func TestWhereRequiresFullMatch(t *testing.T) {
+	r := New()
+	r.Get("/users/{id}", jsonName).Where("id", `\d+`)
+	r.Get("/slugs/{slug}", jsonName).Where("slug", `[a-z]+`)
+
+	for _, path := range []string{"/users/42abc", "/users/1e9", "/slugs/abc-123"} {
+		c, _ := testContext(http.MethodGet, path)
+		if err := r.Dispatch(c); !errors.Is(err, web.ErrNotFound) {
+			t.Fatalf("%s error = %v, want ErrNotFound", path, err)
+		}
+	}
+	c, _ := testContext(http.MethodGet, "/users/42")
+	if err := r.Dispatch(c); err != nil {
+		t.Fatalf("numeric id: %v", err)
+	}
+}
+
+func TestEmptyParamsDoNotMatch(t *testing.T) {
+	r := New()
+	r.Get("/users/{id}", functionNoContent)
+	r.Get("/files/{path...}", functionNoContent)
+
+	for _, path := range []string{"/users/", "/files/"} {
+		c, _ := testContext(http.MethodGet, path)
+		if err := r.Dispatch(c); !errors.Is(err, web.ErrNotFound) {
+			t.Fatalf("%s error = %v, want ErrNotFound", path, err)
+		}
+	}
+}
+
+func functionNoContent(c *web.Context) error {
+	return c.NoContent(http.StatusNoContent)
+}

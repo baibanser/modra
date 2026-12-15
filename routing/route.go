@@ -181,7 +181,7 @@ func (rt *Route) Where(param, expr string) *Route {
 		return rt
 	}
 
-	re, err := regexp.Compile(expr)
+	re, err := regexp.Compile("^(?:" + expr + ")$")
 	if err != nil {
 		rt.t.setErr(fmt.Errorf("route %s %s: invalid pattern for %q: %w", rt.method, rt.path, param, err))
 		return rt
@@ -205,7 +205,7 @@ func (rt *Route) match(parts []string) (map[string]string, int, bool) {
 			}
 			score += 3
 		case segmentParam:
-			if i >= len(parts) {
+			if i >= len(parts) || parts[i] == "" {
 				return nil, 0, false
 			}
 			if re := rt.where[s.value]; re != nil && !re.MatchString(parts[i]) {
@@ -216,6 +216,9 @@ func (rt *Route) match(parts []string) (map[string]string, int, bool) {
 		case segmentWildcard:
 			rest := parts[i:]
 			value := strings.Join(rest, "/")
+			if value == "" {
+				return nil, 0, false
+			}
 			if re := rt.where[s.value]; re != nil && !re.MatchString(value) {
 				return nil, 0, false
 			}

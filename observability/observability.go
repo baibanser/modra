@@ -83,7 +83,7 @@ func (t *Telemetry) Meter(name string) metric.Meter {
 // Inject serializes the trace context from ctx into a header map.
 func (t *Telemetry) Inject(ctx context.Context) map[string]string {
 	headers := make(map[string]string)
-	if t == nil {
+	if t == nil || t.propagator == nil {
 		return headers
 	}
 	if ctx == nil {
@@ -95,7 +95,10 @@ func (t *Telemetry) Inject(ctx context.Context) map[string]string {
 
 // Extract restores a trace context from headers.
 func (t *Telemetry) Extract(ctx context.Context, headers map[string]string) context.Context {
-	if t == nil {
+	if t == nil || t.propagator == nil {
+		if ctx == nil {
+			return context.Background()
+		}
 		return ctx
 	}
 	if ctx == nil {

@@ -460,3 +460,41 @@ func TestRequirePermission(t *testing.T) {
 		t.Fatal("Current(nil) should be nil")
 	}
 }
+
+func TestRequireRejectsInvalidUserAndMapsForbidden(t *testing.T) {
+	nextCalled := false
+	next := func(c *web.Context) error {
+		nextCalled = true
+		return c.String(http.StatusOK, "ok")
+	}
+	request := func() *web.Context {
+		return web.NewContext(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	}
+
+	nilGuard := guardFunc(func(context.Context, *web.Context) (*auth.User, error) {
+		return nil, nil
+	})
+	if err := auth.Require(nilGuard)(next)(request()); !errors.Is(err, web.ErrUnauthorized) {
+		t.Fatalf("nil user err = %v, want ErrUnauthorized", err)
+	}
+	if nextCalled {
+		t.Fatal("handler called for nil user")
+	}
+
+	blankGuard := guardFunc(func(context.Context, *web.Context) (*auth.User, error) {
+		return &auth.User{ID: "   "}, nil
+	})
+	if err := auth.Require(blankGuard)(next)(request()); !errors.Is(err, web.ErrUnauthorized) {
+		t.Fatalf("blank ID err = %v, want ErrUnauthorized", err)
+	}
+
+	forbiddenGuard := guardFunc(func(context.Context, *web.Context) (*auth.User, error) {
+		return nil, auth.ErrForbidden
+	})
+	if err := auth.Require(forbiddenGuard)(next)(request()); !errors.Is(err, web.ErrForbidden) {
+		t.Fatalf("forbidden err = %v, want ErrForbidden", err)
+	}
+	if nextCalled {
+		t.Fatal("handler called for forbidden guard")
+	}
+}

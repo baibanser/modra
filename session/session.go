@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bufio"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -10,12 +11,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/baibanser/modra/web"
 )
+
+const maxSessionCookieLen = 4096
 
 // Config configures a cookie session manager.
 type Config struct {
@@ -86,7 +91,7 @@ func (m *Manager) Middleware() web.Middleware {
 
 func (m *Manager) load(r *http.Request) *Session {
 	cookie, err := r.Cookie(m.cfg.CookieName)
-	if err != nil || cookie.Value == "" {
+	if err != nil || cookie.Value == "" || len(cookie.Value) > maxSessionCookieLen {
 		return newSession(m)
 	}
 
@@ -131,6 +136,9 @@ func (m *Manager) save(w http.ResponseWriter, s *Session) error {
 		})
 		return nil
 	}
+	if !s.dirty {
+		return nil
+	}
 
 	expires := time.Now().Add(m.cfg.MaxAge)
 	p := payload{ID: s.id, Values: s.values, Expires: expires}
@@ -169,27 +177,93 @@ type sessionWriter struct {
 	session *Session
 	once    sync.Once
 	err     error
+	failed  bool
 }
 
 func (w *sessionWriter) WriteHeader(code int) {
-	w.save()
+	if w.failed {
+		return
+	}
+	if err := w.ensureSaved(); err != nil {
+		w.failed = true
+		w.writeSaveError()
+		return
+	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *sessionWriter) Write(b []byte) (int, error) {
-	w.save()
+	if w.failed {
+		return len(b), nil
+	}
+	if err := w.ensureSaved(); err != nil {
+		w.failed = true
+		w.writeSaveError()
+		return len(b), nil
+	}
 	return w.ResponseWriter.Write(b)
 }
 
-func (w *sessionWriter) save() {
+func (w *sessionWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *sessionWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *sessionWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if h, ok := w.ResponseWriter.(http.Hijacker); ok {
+		return h.Hijack()
+	}
+	return nil, nil, http.ErrNotSupported
+}
+
+func (w *sessionWriter) Push(target string, opts *http.PushOptions) error {
+	if p, ok := w.ResponseWriter.(http.Pusher); ok {
+		return p.Push(target, opts)
+	}
+	return http.ErrNotSupported
+}
+
+func (w *sessionWriter) ReadFrom(r io.Reader) (int64, error) {
+	if w.failed {
+		return 0, nil
+	}
+	if err := w.ensureSaved(); err != nil {
+		w.failed = true
+		w.writeSaveError()
+		return 0, err
+	}
+	if rf, ok := w.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(r)
+	}
+	return io.Copy(w.ResponseWriter, r)
+}
+
+func (w *sessionWriter) ensureSaved() error {
 	w.once.Do(func() {
 		w.err = w.mgr.save(w.ResponseWriter, w.session)
 	})
+	return w.err
+}
+
+func (w *sessionWriter) writeSaveError() {
+	header := w.ResponseWriter.Header()
+	header.Set("Content-Type", "application/json; charset=utf-8")
+	header.Del("Content-Length")
+	header.Del("Location")
+	w.ResponseWriter.WriteHeader(http.StatusInternalServerError)
+	_, _ = io.WriteString(w.ResponseWriter, `{"error":{"code":"internal","message":"session error"}}`)
 }
 
 func (w *sessionWriter) saveIfNeeded() error {
-	w.save()
-	return w.err
+	if w.failed {
+		return w.err
+	}
+	return w.ensureSaved()
 }
 
 func newSession(m *Manager) *Session {
@@ -214,6 +288,7 @@ type Session struct {
 	id        string
 	values    map[string]any
 	destroyed bool
+	dirty     bool
 }
 
 // Get returns a session value.
@@ -233,6 +308,7 @@ func (s *Session) Set(key string, value any) {
 		s.values = make(map[string]any)
 	}
 	s.values[key] = value
+	s.dirty = true
 }
 
 // Delete removes a session value.
@@ -241,6 +317,7 @@ func (s *Session) Delete(key string) {
 		return
 	}
 	delete(s.values, key)
+	s.dirty = true
 }
 
 // ID returns the session ID.
@@ -258,6 +335,7 @@ func (s *Session) Regenerate(ctx context.Context) error {
 	}
 	s.id = randomID()
 	delete(s.values, csrfKey)
+	s.dirty = true
 	return nil
 }
 
@@ -268,5 +346,6 @@ func (s *Session) Destroy(ctx context.Context) error {
 	}
 	s.values = nil
 	s.destroyed = true
+	s.dirty = true
 	return nil
 }

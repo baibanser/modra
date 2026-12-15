@@ -3,6 +3,7 @@ package modra_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -76,8 +77,19 @@ func TestRunConsoleRequiresBoot(t *testing.T) {
 			return err
 		},
 	}
+	cmdWithOption := console.Command{
+		Name:         "demo:option",
+		RequiresBoot: true,
+		Options: []console.Option{
+			{Name: "out", Kind: console.OptionString},
+		},
+		Run: func(ctx context.Context, inv *console.Invocation) error {
+			_, err := io.WriteString(inv.Out(), "out="+inv.Option("out"))
+			return err
+		},
+	}
 	m := module.New("demo",
-		module.Commands(cmd),
+		module.Commands(cmd, cmdWithOption),
 		module.Boot(func(context.Context) error {
 			booted = true
 			return nil
@@ -104,6 +116,17 @@ func TestRunConsoleRequiresBoot(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Usage: demo:booted") {
 		t.Fatalf("help output = %q", out.String())
+	}
+
+	// --help consumed as an option value is not a help flag.
+	out.Reset()
+	booted = false
+	optionApp := modra.New(modra.Modules(m), modra.ConsoleOutput(&out), modra.Logger(discardLogger()))
+	if err := optionApp.RunConsole(ctx, []string{"demo:option", "--out", "--help"}); err != nil {
+		t.Fatalf("option command: %v", err)
+	}
+	if !booted || out.String() != "out=--help" {
+		t.Fatalf("booted=%v out=%q", booted, out.String())
 	}
 	// Module reuse across apps is supported as long as commands are stateless.
 }
@@ -153,5 +176,19 @@ func TestRunConsoleDuplicateCommand(t *testing.T) {
 	}
 	if app.State() != modra.StateFailed {
 		t.Fatalf("state = %s, want failed", app.State())
+	}
+}
+
+func TestRunConsoleRejectsStoppedApp(t *testing.T) {
+	ctx := context.Background()
+	app := modra.New(modra.ConsoleOutput(&bytes.Buffer{}), modra.Logger(discardLogger()))
+	if err := app.Configure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RunConsole(ctx, []string{"help"}); err == nil || !errors.Is(err, modra.ErrInvalidState) {
+		t.Fatalf("RunConsole after shutdown = %v, want ErrInvalidState", err)
 	}
 }

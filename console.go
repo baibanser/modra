@@ -22,8 +22,11 @@ func (a *App) RunConsole(ctx context.Context, args []string) error {
 		if err := a.Configure(ctx); err != nil {
 			return err
 		}
+	case StateConfigured, StateReady, StateRunning:
 	case StateFailed:
 		return fmt.Errorf("%w: app failed", ErrInvalidState)
+	default:
+		return fmt.Errorf("%w: console from %s", ErrInvalidState, a.State())
 	}
 
 	commands := a.consoleCommands()
@@ -44,7 +47,7 @@ func (a *App) RunConsole(ctx context.Context, args []string) error {
 	if !ok {
 		return fmt.Errorf("modra: unknown command %q", args[0])
 	}
-	if cmd.RequiresBoot && a.State() == StateConfigured && !hasHelpFlag(args[1:]) {
+	if cmd.RequiresBoot && a.State() == StateConfigured && !hasHelpFlag(cmd, args[1:]) {
 		if err := a.Boot(ctx); err != nil {
 			return err
 		}
@@ -98,13 +101,30 @@ func findCommand(commands []console.Command, name string) (console.Command, bool
 	return console.Command{}, false
 }
 
-func hasHelpFlag(args []string) bool {
-	for _, arg := range args {
+func hasHelpFlag(cmd console.Command, args []string) bool {
+	optDefs := make(map[string]console.Option, len(cmd.Options))
+	for _, opt := range cmd.Options {
+		optDefs[opt.Name] = opt
+	}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		if arg == "--" {
 			return false
 		}
 		if arg == "--help" || arg == "-h" {
 			return true
+		}
+		if !strings.HasPrefix(arg, "--") {
+			continue
+		}
+		raw := strings.TrimPrefix(arg, "--")
+		name, _, hasValue := strings.Cut(raw, "=")
+		opt, ok := optDefs[name]
+		if !ok {
+			continue
+		}
+		if opt.Kind == console.OptionString && !hasValue {
+			i++
 		}
 	}
 	return false

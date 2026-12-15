@@ -61,7 +61,13 @@ func Require(guard Guard) web.Middleware {
 				if errors.Is(err, ErrUnauthenticated) {
 					return web.ErrUnauthorized
 				}
+				if errors.Is(err, ErrForbidden) {
+					return web.ErrForbidden
+				}
 				return err
+			}
+			if user == nil || strings.TrimSpace(user.ID) == "" {
+				return web.ErrUnauthorized
 			}
 			c.SetValue(userContextKey, user)
 			return next(c)

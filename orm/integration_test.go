@@ -266,6 +266,36 @@ func TestModelCustomPrimaryKey(t *testing.T) {
 	}
 }
 
+func TestSoftDeleteFilterWithOrConditions(t *testing.T) {
+	db := setupORM(t)
+	ctx := context.Background()
+	posts := orm.NewModel[testPost](db)
+	userID := newUser(t, db, "alice")
+
+	active := &testPost{UserID: userID, Title: "active"}
+	if err := posts.Create(ctx, active); err != nil {
+		t.Fatal(err)
+	}
+	deleted := &testPost{UserID: userID, Title: "deleted"}
+	if err := posts.Create(ctx, deleted); err != nil {
+		t.Fatal(err)
+	}
+	if err := posts.Delete(ctx, deleted.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := posts.Query().
+		WhereEq("id", deleted.ID).
+		OrWhereEq("id", active.ID).
+		Get(ctx)
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != active.ID {
+		t.Fatalf("got = %#v, want only active post", got)
+	}
+}
+
 func TestModelHooks(t *testing.T) {
 	db := setupORM(t)
 	ctx := context.Background()

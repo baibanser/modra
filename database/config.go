@@ -25,6 +25,23 @@ type Config struct {
 	QueryTracer pgx.QueryTracer
 }
 
+func applyPoolConfig(poolCfg *pgxpool.Config, cfg Config) {
+	poolCfg.MaxConns = cfg.MaxConns
+	poolCfg.MinConns = cfg.MinConns
+	poolCfg.MaxConnLifetime = cfg.MaxConnLifetime
+	poolCfg.MaxConnIdleTime = cfg.MaxConnIdleTime
+	poolCfg.ConnConfig.ConnectTimeout = cfg.ConnectTimeout
+	if cfg.QueryTracer != nil {
+		poolCfg.ConnConfig.Tracer = cfg.QueryTracer
+	}
+	if cfg.SearchPath != "" {
+		if poolCfg.ConnConfig.RuntimeParams == nil {
+			poolCfg.ConnConfig.RuntimeParams = make(map[string]string)
+		}
+		poolCfg.ConnConfig.RuntimeParams["search_path"] = cfg.SearchPath
+	}
+}
+
 func (c Config) withDefaults() Config {
 	if c.MaxConns == 0 {
 		c.MaxConns = 10
@@ -72,17 +89,7 @@ func Open(ctx context.Context, cfg Config) (*DB, error) {
 		// The parser error may echo the DSN, including credentials.
 		return nil, fmt.Errorf("database: parse DSN: invalid configuration")
 	}
-	poolCfg.MaxConns = cfg.MaxConns
-	poolCfg.MinConns = cfg.MinConns
-	poolCfg.MaxConnLifetime = cfg.MaxConnLifetime
-	poolCfg.MaxConnIdleTime = cfg.MaxConnIdleTime
-
-	if cfg.SearchPath != "" {
-		if poolCfg.ConnConfig.RuntimeParams == nil {
-			poolCfg.ConnConfig.RuntimeParams = make(map[string]string)
-		}
-		poolCfg.ConnConfig.RuntimeParams["search_path"] = cfg.SearchPath
-	}
+	applyPoolConfig(poolCfg, cfg)
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {

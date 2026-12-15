@@ -208,7 +208,27 @@ func (r *Runner) withLock(ctx context.Context, fn func(*pgxpool.Conn) error) err
 	if err != nil {
 		return fmt.Errorf("migration: acquire connection: %w", err)
 	}
-	defer conn.Release()
+	locked := false
+	defer func() {
+		resetCtx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+		defer cancel()
+		resetFailed := false
+		if locked {
+			if _, err := conn.Exec(resetCtx, "SELECT pg_advisory_unlock($1)", advisoryLockKey); err != nil {
+				resetFailed = true
+			}
+		}
+		if _, err := conn.Exec(resetCtx, "SET lock_timeout = DEFAULT"); err != nil {
+			resetFailed = true
+		}
+		if resetFailed {
+			if raw := conn.Hijack(); raw != nil {
+				_ = raw.Close(resetCtx)
+			}
+			return
+		}
+		conn.Release()
+	}()
 
 	if _, err := conn.Exec(ctx, fmt.Sprintf("SET lock_timeout = '%dms'", lockTimeout.Milliseconds())); err != nil {
 		return fmt.Errorf("migration: set lock timeout: %w", err)
@@ -216,12 +236,7 @@ func (r *Runner) withLock(ctx context.Context, fn func(*pgxpool.Conn) error) err
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", advisoryLockKey); err != nil {
 		return fmt.Errorf("migration: acquire lock: %w", err)
 	}
-	defer func() {
-		resetCtx, cancel := context.WithTimeout(context.Background(), lockTimeout)
-		defer cancel()
-		_, _ = conn.Exec(resetCtx, "SELECT pg_advisory_unlock($1)", advisoryLockKey)
-		_, _ = conn.Exec(resetCtx, "SET lock_timeout = DEFAULT")
-	}()
+	locked = true
 
 	if err := r.ensureTable(ctx, conn); err != nil {
 		return err
@@ -318,11 +333,11 @@ func (r *Runner) apply(ctx context.Context, conn *pgxpool.Conn, module string, m
 		return fmt.Errorf("migration: begin %s/%s: %w", module, m.Name, err)
 	}
 	if _, err := tx.Exec(ctx, m.Up); err != nil {
-		_ = tx.Rollback(ctx)
+		rollbackTx(tx)
 		return fmt.Errorf("migration: %s/%s: %w", module, m.Name, err)
 	}
 	if _, err := tx.Exec(ctx, insertSQL, module, m.Name, upSum, batch, downSum); err != nil {
-		_ = tx.Rollback(ctx)
+		rollbackTx(tx)
 		return fmt.Errorf("migration: record %s/%s: %w", module, m.Name, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -353,15 +368,21 @@ func (r *Runner) rollback(ctx context.Context, conn *pgxpool.Conn, module string
 		return fmt.Errorf("migration: begin down %s/%s: %w", module, m.Name, err)
 	}
 	if _, err := tx.Exec(ctx, m.Down); err != nil {
-		_ = tx.Rollback(ctx)
+		rollbackTx(tx)
 		return fmt.Errorf("migration: down %s/%s: %w", module, m.Name, err)
 	}
 	if _, err := tx.Exec(ctx, deleteSQL, module, m.Name); err != nil {
-		_ = tx.Rollback(ctx)
+		rollbackTx(tx)
 		return fmt.Errorf("migration: remove %s/%s: %w", module, m.Name, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("migration: commit down %s/%s: %w", module, m.Name, err)
 	}
 	return nil
+}
+
+func rollbackTx(tx pgx.Tx) {
+	ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+	defer cancel()
+	_ = tx.Rollback(ctx)
 }

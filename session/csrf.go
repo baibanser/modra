@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -57,6 +58,11 @@ func CSRFMiddleware() web.Middleware {
 
 			token := c.Header("X-CSRF-Token")
 			if token == "" {
+				if contentType := c.Header("Content-Type"); contentType != "" {
+					if mediaType, _, err := mime.ParseMediaType(contentType); err == nil && strings.HasPrefix(mediaType, "multipart/") {
+						return web.Errorf(http.StatusForbidden, "csrf_failed", "invalid CSRF token")
+					}
+				}
 				if c.Request().ContentLength > maxCSRFFormBody {
 					return web.Errorf(http.StatusRequestEntityTooLarge, "payload_too_large", "request body exceeds %d bytes", maxCSRFFormBody)
 				}
@@ -70,7 +76,7 @@ func CSRFMiddleware() web.Middleware {
 					}
 					return web.Errorf(http.StatusBadRequest, "invalid_form", "invalid form body")
 				}
-				token = c.Request().FormValue("_csrf")
+				token = c.Request().PostFormValue("_csrf")
 			}
 			if subtle.ConstantTimeCompare([]byte(token), []byte(expected)) != 1 {
 				return web.Errorf(http.StatusForbidden, "csrf_failed", "invalid CSRF token")

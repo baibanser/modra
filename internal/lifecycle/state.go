@@ -56,11 +56,15 @@ type Machine struct {
 
 	state State
 
-	booting chan error
+	configuring  chan struct{}
+	configureErr error
+
+	booting chan struct{}
 	bootErr error
 	failure error
 
-	shutting         chan error
+	shutting         chan struct{}
+	shutdownErr      error
 	shutdownFinished bool
 }
 
@@ -76,16 +80,52 @@ func (m *Machine) State() State {
 	return m.state
 }
 
-// Configure moves the App from StateNew to StateConfigured. It may be called
-// only once.
-func (m *Machine) Configure() error {
+// BeginConfigure starts a Configure operation. The state stays StateNew until
+// FinishConfigure publishes the result, so concurrent Boot or Shutdown calls
+// cannot observe a half-configured App.
+func (m *Machine) BeginConfigure() (owner bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.state != StateNew {
-		return fmt.Errorf("%w: configure from %s", ErrInvalidState, m.state)
+	if m.state != StateNew || m.configuring != nil {
+		return false, fmt.Errorf("%w: configure from %s", ErrInvalidState, m.state)
 	}
-	m.state = StateConfigured
+	m.configuring = make(chan struct{})
+	return true, nil
+}
+
+// FinishConfigure completes a Configure operation started by BeginConfigure.
+func (m *Machine) FinishConfigure(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.configuring == nil {
+		return
+	}
+	if err != nil {
+		m.state = StateFailed
+		m.failure = err
+		m.configureErr = err
+		m.bootErr = err
+	} else {
+		m.state = StateConfigured
+	}
+	ch := m.configuring
+	m.configuring = nil
+	close(ch)
+}
+
+// Configure moves the App from StateNew to StateConfigured. It may be called
+// only once.
+func (m *Machine) Configure() error {
+	owner, err := m.BeginConfigure()
+	if err != nil {
+		return err
+	}
+	if !owner {
+		return fmt.Errorf("%w: configure in progress", ErrInvalidState)
+	}
+	m.FinishConfigure(nil)
 	return nil
 }
 
@@ -93,12 +133,15 @@ func (m *Machine) Configure() error {
 //
 // When owner is true, the caller must execute the boot work and call
 // FinishBoot with its result. When owner is false, wait must be non-nil and
-// the caller should receive the shared result from it. Calling BeginBoot after
-// the App is ready returns ErrAlreadyBooted.
-func (m *Machine) BeginBoot() (wait <-chan error, owner bool, err error) {
+// the caller should read the shared result with BootResult after wait closes.
+// Calling BeginBoot after the App is ready returns ErrAlreadyBooted.
+func (m *Machine) BeginBoot() (wait <-chan struct{}, owner bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if m.configuring != nil {
+		return nil, false, fmt.Errorf("%w: boot during configure", ErrInvalidState)
+	}
 	switch m.state {
 	case StateNew:
 		return nil, false, fmt.Errorf("%w: boot before configure", ErrInvalidState)
@@ -106,7 +149,7 @@ func (m *Machine) BeginBoot() (wait <-chan error, owner bool, err error) {
 		if m.booting != nil {
 			return m.booting, false, nil
 		}
-		m.booting = make(chan error, 1)
+		m.booting = make(chan struct{})
 		return m.booting, true, nil
 	case StateReady, StateRunning:
 		return nil, false, ErrAlreadyBooted
@@ -114,10 +157,20 @@ func (m *Machine) BeginBoot() (wait <-chan error, owner bool, err error) {
 		if m.bootErr != nil {
 			return nil, false, m.bootErr
 		}
+		if m.configureErr != nil {
+			return nil, false, m.configureErr
+		}
 		return nil, false, fmt.Errorf("%w: boot from failed", ErrInvalidState)
 	default:
 		return nil, false, fmt.Errorf("%w: boot from %s", ErrInvalidState, m.state)
 	}
+}
+
+// BootResult returns the result shared by all waiters of the last Boot.
+func (m *Machine) BootResult() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.bootErr
 }
 
 // FinishBoot completes a Boot operation started by BeginBoot. It is safe to
@@ -136,11 +189,11 @@ func (m *Machine) FinishBoot(err error) {
 		m.failure = err
 	} else {
 		m.state = StateReady
+		m.bootErr = nil
 	}
 
 	ch := m.booting
 	m.booting = nil
-	ch <- err
 	close(ch)
 }
 
@@ -175,9 +228,10 @@ func (m *Machine) Fail(err error) {
 // BeginShutdown starts or joins a Shutdown operation.
 //
 // When owner is true, the caller must execute cleanup and call FinishShutdown.
-// When owner is false, wait may be nil (already stopped) or a channel carrying
-// the shared result. Shutdown during an in-flight Boot is rejected.
-func (m *Machine) BeginShutdown() (wait <-chan error, owner bool, err error) {
+// When owner is false, wait may be nil (already stopped) and callers should
+// read the shared result with ShutdownResult. Shutdown during an in-flight
+// Configure or Boot is rejected.
+func (m *Machine) BeginShutdown() (wait <-chan struct{}, owner bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -186,6 +240,9 @@ func (m *Machine) BeginShutdown() (wait <-chan error, owner bool, err error) {
 	}
 	if m.shutting != nil {
 		return m.shutting, false, nil
+	}
+	if m.configuring != nil {
+		return nil, false, fmt.Errorf("%w: shutdown during configure", ErrInvalidState)
 	}
 	if m.booting != nil {
 		return nil, false, fmt.Errorf("%w: shutdown during boot", ErrInvalidState)
@@ -196,7 +253,7 @@ func (m *Machine) BeginShutdown() (wait <-chan error, owner bool, err error) {
 		m.shutdownFinished = true
 		return nil, false, nil
 	case StateNew, StateConfigured, StateReady, StateRunning, StateFailed:
-		m.shutting = make(chan error, 1)
+		m.shutting = make(chan struct{})
 		if m.state != StateFailed {
 			m.state = StateStopping
 		}
@@ -204,6 +261,13 @@ func (m *Machine) BeginShutdown() (wait <-chan error, owner bool, err error) {
 	default:
 		return nil, false, fmt.Errorf("%w: shutdown from %s", ErrInvalidState, m.state)
 	}
+}
+
+// ShutdownResult returns the result shared by all callers of the last Shutdown.
+func (m *Machine) ShutdownResult() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.shutdownErr
 }
 
 // FinishShutdown completes a Shutdown operation started by BeginShutdown. A
@@ -220,10 +284,10 @@ func (m *Machine) FinishShutdown(err error) {
 	if !wasFailed {
 		m.state = StateStopped
 	}
+	m.shutdownErr = err
 	m.shutdownFinished = true
 
 	ch := m.shutting
 	m.shutting = nil
-	ch <- err
 	close(ch)
 }

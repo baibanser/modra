@@ -50,12 +50,38 @@ func TestBuildOrAndRaw(t *testing.T) {
 		OrWhereRaw(raw.SQL(`LOWER(name) = ?`, "x"))
 
 	sql, args := q.ToSQL()
-	want := `SELECT * FROM "users" WHERE "a" = $1 OR "b" = $2 OR LOWER(name) = $3`
+	want := `SELECT * FROM "users" WHERE ("a" = $1 OR "b" = $2 OR LOWER(name) = $3)`
 	if sql != want {
 		t.Fatalf("sql = %q\nwant %q", sql, want)
 	}
 	if len(args) != 3 || args[2] != "x" {
 		t.Fatalf("args = %#v", args)
+	}
+}
+
+func TestBuildOrConditionGroups(t *testing.T) {
+	q := newQuery(nil, "posts").
+		WhereEq("id", 1).
+		OrWhereEq("owner_id", 2).
+		WhereNull("deleted_at")
+
+	sql, args := q.ToSQL()
+	want := `SELECT * FROM "posts" WHERE ("id" = $1 OR "owner_id" = $2) AND "deleted_at" IS NULL`
+	if sql != want {
+		t.Fatalf("sql = %q\nwant %q", sql, want)
+	}
+	if len(args) != 2 || args[0] != 1 || args[1] != 2 {
+		t.Fatalf("args = %#v", args)
+	}
+
+	q = newQuery(nil, "users").
+		WhereEq("a", 1).
+		WhereEq("b", 2).
+		OrWhereEq("c", 3)
+	sql, _ = q.ToSQL()
+	want = `SELECT * FROM "users" WHERE "a" = $1 AND ("b" = $2 OR "c" = $3)`
+	if sql != want {
+		t.Fatalf("sql = %q\nwant %q", sql, want)
 	}
 }
 

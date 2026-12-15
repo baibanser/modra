@@ -15,7 +15,10 @@ While the major version is `0`:
 - `MINOR` releases may add features and may change `provisional` APIs. Breaking
   changes to `frozen` APIs are not allowed in a minor release.
 - `PATCH` releases contain bug fixes and documentation/contract updates only.
-  They do not change public API behavior or signatures.
+  They do not add public API or change public API signatures. Security and
+  correctness fixes may correct observable buggy behavior (for example input
+  validation, error status codes, or SQL grouping) and must be recorded in
+  `CHANGELOG.md`.
 - Breaking changes to `provisional` APIs must be listed in `CHANGELOG.md`.
 
 `v1.0.0` starts the stable compatibility promise. From then on, breaking

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/baibanser/modra/database/migration"
 	"github.com/baibanser/modra/testkit"
@@ -103,5 +104,57 @@ func TestRunnerDisableTransaction(t *testing.T) {
 	runner := migration.NewRunner(db)
 	if err := runner.Up(ctx, sources...); err != nil {
 		t.Fatalf("Up: %v", err)
+	}
+}
+
+func TestRunnerLockTimeoutRestoresConnectionState(t *testing.T) {
+	db := testkit.NewDB(t)
+	ctx := context.Background()
+
+	const lockKey = int64(0x4D4F4452414D4947)
+	holder, err := db.Pgx().Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := holder.Exec(ctx, "SELECT pg_advisory_lock($1)", lockKey); err != nil {
+		holder.Release()
+		t.Fatal(err)
+	}
+
+	runner := migration.NewRunner(db)
+	shortCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	err = runner.Up(shortCtx, migration.Source{
+		Module: "locktest",
+		Migrations: []migration.Migration{
+			{Name: "001_create", Up: `create table lock_test_table (id int)`},
+		},
+	})
+	cancel()
+	if err == nil {
+		t.Fatal("Up succeeded while advisory lock was held")
+	}
+
+	if _, err := holder.Exec(ctx, "SELECT pg_advisory_unlock($1)", lockKey); err != nil {
+		holder.Release()
+		t.Fatal(err)
+	}
+	holder.Release()
+
+	for i := 0; i < 10; i++ {
+		acquireCtx, acquireCancel := context.WithTimeout(ctx, 200*time.Millisecond)
+		conn, err := db.Pgx().Acquire(acquireCtx)
+		acquireCancel()
+		if err != nil {
+			break
+		}
+		var lockTimeout string
+		if err := conn.QueryRow(ctx, "SHOW lock_timeout").Scan(&lockTimeout); err != nil {
+			conn.Release()
+			t.Fatal(err)
+		}
+		conn.Release()
+		if lockTimeout != "0" && lockTimeout != "0ms" {
+			t.Fatalf("pooled connection kept lock_timeout=%q", lockTimeout)
+		}
 	}
 }

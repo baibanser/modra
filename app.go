@@ -247,13 +247,18 @@ func (a *App) State() State { return a.lm.State() }
 // Configure validates modules, orders them by dependency, mounts routes, and
 // freezes the router.
 func (a *App) Configure(ctx context.Context) error {
-	if err := a.lm.Configure(); err != nil {
+	owner, err := a.lm.BeginConfigure()
+	if err != nil {
 		return err
+	}
+	if !owner {
+		return fmt.Errorf("%w: configure in progress", ErrInvalidState)
 	}
 	if err := a.configure(ctx); err != nil {
-		a.lm.Fail(err)
+		a.lm.FinishConfigure(err)
 		return err
 	}
+	a.lm.FinishConfigure(nil)
 	return nil
 }
 
@@ -320,9 +325,6 @@ func (a *App) configure(ctx context.Context) error {
 	for _, m := range sorted {
 		listeners = append(listeners, m.Listeners()...)
 	}
-	if err := a.eventBus.Listen(listeners...); err != nil {
-		return fmt.Errorf("modra: register listeners: %w", err)
-	}
 
 	for _, m := range sorted {
 		m.Mount(a.router)
@@ -330,6 +332,9 @@ func (a *App) configure(ctx context.Context) error {
 	a.router.Freeze()
 	if err := a.router.Err(); err != nil {
 		return err
+	}
+	if err := a.eventBus.Listen(listeners...); err != nil {
+		return fmt.Errorf("modra: register listeners: %w", err)
 	}
 
 	a.mu.Lock()
@@ -445,7 +450,12 @@ func (a *App) Boot(ctx context.Context) error {
 		return err
 	}
 	if !owner {
-		return <-wait
+		select {
+		case <-wait:
+			return a.lm.BootResult()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 
 	err = a.bootModules(ctx)
@@ -454,6 +464,9 @@ func (a *App) Boot(ctx context.Context) error {
 }
 
 func (a *App) bootModules(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	a.booted = nil
 	a.mu.Unlock()
@@ -474,6 +487,10 @@ func (a *App) bootModules(ctx context.Context) error {
 		a.mu.Lock()
 		a.booted = append(a.booted, m)
 		a.mu.Unlock()
+	}
+	if err := ctx.Err(); err != nil {
+		a.rollbackBoot()
+		return err
 	}
 	return nil
 }
@@ -522,9 +539,14 @@ func (a *App) Shutdown(ctx context.Context) error {
 	}
 	if !owner {
 		if wait != nil {
-			return <-wait
+			select {
+			case <-wait:
+				return a.lm.ShutdownResult()
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		}
-		return nil
+		return a.lm.ShutdownResult()
 	}
 
 	err = a.shutdown(ctx)
@@ -535,6 +557,7 @@ func (a *App) Shutdown(ctx context.Context) error {
 func (a *App) shutdown(ctx context.Context) error {
 	a.mu.Lock()
 	srv := a.server
+	a.server = nil
 	booted := append([]*module.Module{}, a.booted...)
 	a.booted = nil
 	bgCancel := a.bgCancel
@@ -544,21 +567,41 @@ func (a *App) shutdown(ctx context.Context) error {
 	a.mu.Unlock()
 
 	var errs []error
-	if srv != nil {
-		if err := srv.Shutdown(ctx); err != nil {
-			_ = srv.Close()
-			errs = append(errs, fmt.Errorf("http server shutdown: %w", err))
-		}
-	}
 	if bgCancel != nil {
 		bgCancel()
 	}
+
+	var srvErrCh chan error
+	if srv != nil {
+		srvErrCh = make(chan error, 1)
+		go func() {
+			err := srv.Shutdown(ctx)
+			if err != nil {
+				_ = srv.Close()
+				err = fmt.Errorf("http server shutdown: %w", err)
+			}
+			srvErrCh <- err
+		}()
+	}
+
+	bgStopped := true
 	if bgDone != nil {
 		select {
 		case <-bgDone:
 		case <-ctx.Done():
+			bgStopped = false
 			errs = append(errs, fmt.Errorf("background shutdown: %w", ctx.Err()))
 		}
+	}
+	if srvErrCh != nil {
+		if err := <-srvErrCh; err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if !bgStopped {
+		// Keep module and database resources alive while a background
+		// component may still be using them.
+		return errors.Join(errs...)
 	}
 
 	for i := len(booted) - 1; i >= 0; i-- {
@@ -600,24 +643,26 @@ func (a *App) RunHTTP(ctx context.Context, addr string) error {
 	if err := a.lm.BeginRun(); err != nil {
 		return err
 	}
+	handler := a.Handler()
 
-	srv := newHTTPServer(addr, a.Handler())
 	a.mu.Lock()
+	if state := a.lm.State(); state != StateRunning {
+		a.mu.Unlock()
+		return fmt.Errorf("%w: run from %s", ErrInvalidState, state)
+	}
+	srv := newHTTPServer(addr, handler)
+	bgEntries := append([]backgroundEntry(nil), a.backgrounds...)
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	bgDone := make(chan struct{})
 	a.server = srv
+	a.bgCancel = bgCancel
+	a.bgDone = bgDone
 	a.mu.Unlock()
 
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- srv.ListenAndServe()
 	}()
-
-	a.mu.Lock()
-	bgEntries := append([]backgroundEntry(nil), a.backgrounds...)
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	bgDone := make(chan struct{})
-	a.bgCancel = bgCancel
-	a.bgDone = bgDone
-	a.mu.Unlock()
 
 	bgErrCh := make(chan error, 1)
 	var bgWG sync.WaitGroup
@@ -638,39 +683,33 @@ func (a *App) RunHTTP(ctx context.Context, addr string) error {
 		close(bgDone)
 	}()
 
-	select {
-	case <-ctx.Done():
+	shutdown := func() error {
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer shutdownCancel()
-		shutdownErr := a.Shutdown(shutdownCtx)
+		return a.Shutdown(shutdownCtx)
+	}
+
+	select {
+	case <-ctx.Done():
+		shutdownErr := shutdown()
 		serveErr := <-errCh
-		if shutdownErr != nil {
-			return shutdownErr
-		}
 		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			return serveErr
+			return errors.Join(shutdownErr, serveErr)
 		}
-		return nil
+		return shutdownErr
 
 	case bgErr := <-bgErrCh:
 		a.lm.Fail(bgErr)
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-		_ = a.Shutdown(shutdownCtx)
-		<-errCh //nolint:errcheck // background failure is returned; drain the server result
-		return bgErr
+		shutdownErr := shutdown()
+		<-errCh
+		return errors.Join(bgErr, shutdownErr)
 
 	case err := <-errCh:
 		if errors.Is(err, http.ErrServerClosed) {
-			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer shutdownCancel()
-			_ = a.Shutdown(shutdownCtx)
-			return nil
+			return shutdown()
 		}
 		a.lm.Fail(err)
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-		_ = a.Shutdown(shutdownCtx)
-		return err
+		shutdownErr := shutdown()
+		return errors.Join(err, shutdownErr)
 	}
 }

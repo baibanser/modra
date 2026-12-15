@@ -190,6 +190,48 @@ func TestTransaction(t *testing.T) {
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatalf("Rollback after Commit = %v", err)
 	}
+	if err := tx.Commit(ctx); err == nil {
+		t.Fatal("Commit after Rollback succeeded")
+	}
+}
+
+func TestTransactionPanicAndCanceledRollback(t *testing.T) {
+	db := setupUsers(t)
+	ctx := context.Background()
+
+	func() {
+		defer func() {
+			if recovered := recover(); recovered == nil {
+				t.Fatal("expected panic")
+			}
+		}()
+		_ = db.Transaction(ctx, func(tx *database.Tx) error {
+			if _, err := tx.Table("users").Insert(ctx, map[string]any{"name": "panic", "status": 1}); err != nil {
+				return err
+			}
+			panic("boom")
+		})
+	}()
+	count, err := db.Table("users").WhereEq("name", "panic").Count(ctx)
+	if err != nil || count != 0 {
+		t.Fatalf("count after panic = %d, %v", count, err)
+	}
+
+	cancelCtx, cancel := context.WithCancel(ctx)
+	err = db.Transaction(cancelCtx, func(tx *database.Tx) error {
+		if _, err := tx.Table("users").Insert(cancelCtx, map[string]any{"name": "canceled", "status": 1}); err != nil {
+			return err
+		}
+		cancel()
+		return errors.New("canceled transaction")
+	})
+	if err == nil {
+		t.Fatal("expected canceled transaction error")
+	}
+	count, err = db.Table("users").WhereEq("name", "canceled").Count(ctx)
+	if err != nil || count != 0 {
+		t.Fatalf("count after canceled rollback = %d, %v", count, err)
+	}
 }
 
 func TestPG18Features(t *testing.T) {

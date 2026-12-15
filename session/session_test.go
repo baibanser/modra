@@ -227,3 +227,113 @@ func TestDestroySetsExpiredCookie(t *testing.T) {
 		t.Fatalf("cookies = %#v", cookies)
 	}
 }
+
+func TestMiddlewareSkipsCookieWithoutChanges(t *testing.T) {
+	m := testManager(t)
+	h := m.Middleware()(func(c *web.Context) error {
+		return c.String(http.StatusNotFound, "missing")
+	})
+	rec := httptest.NewRecorder()
+	if err := h(web.NewContext(rec, httptest.NewRequest(http.MethodGet, "/missing", nil))); err != nil {
+		t.Fatal(err)
+	}
+	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
+		t.Fatalf("unchanged session wrote cookies: %#v", cookies)
+	}
+}
+
+func TestOversizedSessionReturnsServerError(t *testing.T) {
+	m := testManager(t)
+	h := m.Middleware()(func(c *web.Context) error {
+		c.Session().Set("big", strings.Repeat("x", 4000))
+		return c.String(http.StatusOK, "ok")
+	})
+	rec := httptest.NewRecorder()
+	err := h(web.NewContext(rec, httptest.NewRequest(http.MethodGet, "/", nil)))
+	if err == nil || !strings.Contains(err.Error(), "cookie too large") {
+		t.Fatalf("err = %v, want cookie too large", err)
+	}
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
+		t.Fatalf("oversized session wrote cookie: %#v", cookies)
+	}
+	if strings.Contains(rec.Body.String(), "ok") || !strings.Contains(rec.Body.String(), `"code":"internal"`) {
+		t.Fatalf("body = %q", rec.Body.String())
+	}
+}
+
+func TestSessionWriterResponseControllerFlush(t *testing.T) {
+	m := testManager(t)
+	var flushErr error
+	h := m.Middleware()(func(c *web.Context) error {
+		flushErr = http.NewResponseController(c.Response()).Flush()
+		return c.String(http.StatusOK, "ok")
+	})
+	rec := httptest.NewRecorder()
+	if err := h(web.NewContext(rec, httptest.NewRequest(http.MethodGet, "/", nil))); err != nil {
+		t.Fatal(err)
+	}
+	if flushErr != nil || !rec.Flushed {
+		t.Fatalf("flushErr=%v flushed=%v", flushErr, rec.Flushed)
+	}
+}
+
+func TestOversizedInboundCookieIsIgnored(t *testing.T) {
+	m := testManager(t)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: m.cfg.CookieName, Value: strings.Repeat("a", maxSessionCookieLen+1)})
+	if got := m.load(req).Get("user"); got != nil {
+		t.Fatalf("oversized cookie loaded value %#v", got)
+	}
+}
+
+func TestCSRFRejectsQueryTokenAndMultipartBodyToken(t *testing.T) {
+	m := testManager(t)
+	s := newSession(m)
+	token, err := CSRFToken(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextCalled := 0
+	h := CSRFMiddleware()(func(c *web.Context) error {
+		nextCalled++
+		return c.String(http.StatusOK, "ok")
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/?_csrf="+token, strings.NewReader(""))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c := web.NewContext(httptest.NewRecorder(), req)
+	c.SetSession(s)
+	err = h(c)
+	var he *web.HTTPError
+	if !errors.As(err, &he) || he.Status != http.StatusForbidden {
+		t.Fatalf("query token err = %v, want 403", err)
+	}
+	if nextCalled != 0 {
+		t.Fatal("query token reached handler")
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader("--x--"))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	req.ContentLength = maxCSRFFormBody + 1
+	c = web.NewContext(httptest.NewRecorder(), req)
+	c.SetSession(s)
+	err = h(c)
+	if !errors.As(err, &he) || he.Status != http.StatusForbidden {
+		t.Fatalf("multipart without header err = %v, want 403", err)
+	}
+	if nextCalled != 0 {
+		t.Fatal("multipart without header reached handler")
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader("--x--"))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	req.Header.Set("X-CSRF-Token", token)
+	c = web.NewContext(httptest.NewRecorder(), req)
+	c.SetSession(s)
+	if err := h(c); err != nil || nextCalled != 1 {
+		t.Fatalf("multipart with header err=%v called=%d", err, nextCalled)
+	}
+}
