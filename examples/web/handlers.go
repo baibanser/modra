@@ -4,18 +4,30 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/baibanser/modra/auth"
 	"github.com/baibanser/modra/session"
 	"github.com/baibanser/modra/validation"
 	"github.com/baibanser/modra/view"
 	"github.com/baibanser/modra/web"
 )
 
+const demoEmail = "admin@example.com"
+
 type loginInput struct {
 	Email    string `form:"email" json:"email" validate:"required,email"`
 	Password string `form:"password" json:"password" validate:"required,min=6"`
 }
 
-type webHandler struct{}
+type webHandler struct {
+	hasher       *auth.PasswordHasher
+	passwordHash string
+}
+
+func newWebHandler() *webHandler {
+	hasher, _ := auth.NewPasswordHasher(4)
+	hash, _ := hasher.Hash("secret")
+	return &webHandler{hasher: hasher, passwordHash: hash}
+}
 
 func (h *webHandler) home(c *web.Context) error {
 	return c.Redirect(http.StatusSeeOther, "/login")
@@ -30,12 +42,14 @@ func (h *webHandler) loginPage(c *web.Context) error {
 		"Title":     "Sign in",
 		"CSRFToken": token,
 		"Fields":    map[string][]string{},
+		"Error":     "",
+		"Email":     "",
 	})
 }
 
 func (h *webHandler) login(c *web.Context) error {
 	if err := c.Request().ParseForm(); err != nil {
-		return err
+		return web.Errorf(http.StatusBadRequest, "invalid_form", "invalid form body")
 	}
 	in := loginInput{
 		Email:    c.Request().FormValue("email"),
@@ -44,7 +58,11 @@ func (h *webHandler) login(c *web.Context) error {
 	if err := c.Validate(&in); err != nil {
 		return renderLogin(c, http.StatusUnprocessableEntity, "Please check the form.", validationFields(err))
 	}
-	if in.Email != "admin@example.com" || in.Password != "secret" {
+	passwordOK, err := h.hasher.Verify(h.passwordHash, in.Password)
+	if err != nil {
+		return err
+	}
+	if in.Email != demoEmail || !passwordOK {
 		return renderLogin(c, http.StatusUnprocessableEntity, "Invalid email or password.", nil)
 	}
 

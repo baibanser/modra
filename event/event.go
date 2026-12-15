@@ -70,6 +70,7 @@ type Bus struct {
 	telemetry *observability.Telemetry
 	byType    map[reflect.Type][]Listener
 	names     map[string]bool
+	order     []string
 }
 
 // NewBus creates an empty event bus.
@@ -109,6 +110,7 @@ func (b *Bus) Listen(listeners ...Listener) error {
 	for _, l := range listeners {
 		b.byType[l.typ] = append(b.byType[l.typ], l)
 		b.names[l.name] = true
+		b.order = append(b.order, l.name)
 	}
 	return nil
 }
@@ -120,12 +122,8 @@ func (b *Bus) Names() []string {
 	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	names := make([]string, 0, len(b.names))
-	for _, listeners := range b.byType {
-		for _, l := range listeners {
-			names = append(names, l.name)
-		}
-	}
+	names := make([]string, len(b.order))
+	copy(names, b.order)
 	return names
 }
 
@@ -137,6 +135,9 @@ func Dispatch[T any](ctx context.Context, b *Bus, ev T) error {
 	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	typ := reflect.TypeOf((*T)(nil)).Elem()
 	b.mu.RLock()
@@ -158,11 +159,11 @@ func Dispatch[T any](ctx context.Context, b *Bus, ev T) error {
 	}
 	var errs []error
 	for _, listener := range listeners {
-		out := listener.fn.Call([]reflect.Value{reflect.ValueOf(ctx), value})
-		if len(out) == 0 || !out[0].IsValid() || out[0].IsNil() {
-			continue
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
 		}
-		if err, ok := out[0].Interface().(error); ok && err != nil {
+		if err := callListener(ctx, listener, value); err != nil {
 			errs = append(errs, fmt.Errorf("listener %q: %w", listener.name, err))
 		}
 	}
@@ -172,6 +173,22 @@ func Dispatch[T any](ctx context.Context, b *Bus, ev T) error {
 		span.SetStatus(codes.Error, err.Error())
 	}
 	return err
+}
+
+func callListener(ctx context.Context, listener Listener, value reflect.Value) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("panic: %v", recovered)
+		}
+	}()
+	out := listener.fn.Call([]reflect.Value{reflect.ValueOf(ctx), value})
+	if len(out) == 0 || !out[0].IsValid() || out[0].IsNil() {
+		return nil
+	}
+	if callErr, ok := out[0].Interface().(error); ok && callErr != nil {
+		return callErr
+	}
+	return nil
 }
 
 // EventName returns the observability name of an event.

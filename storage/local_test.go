@@ -132,6 +132,8 @@ func TestLocalPathValidation(t *testing.T) {
 		`a\b.txt`,
 		"dir/",
 		"a\x00b",
+		".modra-temp.tmp",
+		"dir/.modra-nested.tmp",
 	}
 	for _, p := range bad {
 		if err := disk.Put(ctx, p, strings.NewReader("x")); !errors.Is(err, storage.ErrInvalidPath) {

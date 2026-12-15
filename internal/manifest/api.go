@@ -138,6 +138,11 @@ func readModulePath(goModPath string) (string, error) {
 	return "", fmt.Errorf("manifest: go.mod in %s has no module directive", filepath.Dir(goModPath))
 }
 
+// ModulePath returns the module path declared by root/go.mod.
+func ModulePath(root string) (string, error) {
+	return readModulePath(filepath.Join(root, "go.mod"))
+}
+
 type parsedPublicPackage struct {
 	files     map[string]*ast.File
 	fileNames []string

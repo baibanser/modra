@@ -6,6 +6,44 @@ All notable changes to Modra are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-15
+
+Patch release focused on scheduler, event, cache, storage, web/view/validation
+hardening and contract-check accuracy. Public API signatures remain compatible
+with `v0.8.2`.
+
+### Fixed
+
+- Scheduler supports tasks added after `Run` starts (including from an empty
+  task set), advances interval schedules from their planned time instead of
+  drifting, recovers task panics as errors, and bounds shutdown waits for
+  stuck handlers using the task timeout.
+- Event bus `Names()` keeps registration order across event types; `Dispatch`
+  checks context cancellation between listeners and isolates listener panics
+  as errors while continuing remaining listeners.
+- Cache `Memory` works from its zero value, shares concurrent `Remember`
+  loads per key (singleflight), honors waiter context cancellation, and
+  periodically removes expired entries on writes.
+- `cache.WithPrefix` normalizes a missing `:`/`/` delimiter so sibling
+  prefixes can be cleared without deleting each other's keys.
+- Local storage `Put` fsyncs temp files and best-effort syncs the destination
+  directory before returning; user paths with `.modra-` basenames are rejected.
+- Web response writers track writes through `c.Response()` directly, cache
+  parsed query values, avoid duplicate error logging for already-written
+  responses, and sanitize all 5xx response messages/codes.
+- View copies caller `Funcs` maps, enables `missingkey=error`, resolves the
+  root and template paths through symlinks, and rejects symlink escapes.
+- Validation `in=` lists no longer swallow following bare rule names such as
+  `required` or `email` as list values.
+- Contract checks cover interface methods, type/var expressions and import
+  aliases for forbidden `httpx.Context`; package boundary checks match nested
+  paths and fail closed for unregistered framework packages; recursive config
+  types return an error instead of overflowing the stack; `check agents` uses
+  the framework public package allowlist.
+- `examples/web` verifies passwords with bcrypt via `auth.PasswordHasher`,
+  reads `SESSION_SECURE`, and includes all template keys; `examples/cli` uses
+  signal-aware context.
+
 ## [0.8.2] - 2026-12-15
 
 Patch release focused on queue, outbox, migration, and ORM reliability.
@@ -210,7 +248,8 @@ follow-ups are included.
 - Core runtime: `App` lifecycle, modules, config, routing, `web` context,
   middleware, and `testkit`.
 
-[Unreleased]: https://github.com/baibanser/modra/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/baibanser/modra/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/baibanser/modra/releases/tag/v0.8.3
 [0.8.2]: https://github.com/baibanser/modra/releases/tag/v0.8.2
 [0.8.1]: https://github.com/baibanser/modra/releases/tag/v0.8.1
 [0.8.0]: https://github.com/baibanser/modra/releases/tag/v0.8.0

@@ -30,7 +30,7 @@ func configSchema(target any) (map[string]ConfigField, error) {
 		return nil, fmt.Errorf("config target must point to a struct, got %s", t)
 	}
 	out := make(map[string]ConfigField)
-	if err := walkConfigStruct(t, "", out); err != nil {
+	if err := walkConfigStruct(t, "", out, make(map[reflect.Type]bool)); err != nil {
 		return nil, err
 	}
 	if len(out) == 0 {
@@ -39,7 +39,12 @@ func configSchema(target any) (map[string]ConfigField, error) {
 	return out, nil
 }
 
-func walkConfigStruct(t reflect.Type, prefix string, out map[string]ConfigField) error {
+func walkConfigStruct(t reflect.Type, prefix string, out map[string]ConfigField, visiting map[reflect.Type]bool) error {
+	if visiting[t] {
+		return fmt.Errorf("recursive config type %s", t)
+	}
+	visiting[t] = true
+	defer delete(visiting, t)
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
 		if f.PkgPath != "" {
@@ -55,7 +60,7 @@ func walkConfigStruct(t reflect.Type, prefix string, out map[string]ConfigField)
 			continue
 		}
 		if f.Anonymous && jsonName == "" && base.Kind() == reflect.Struct && base != timeType {
-			if err := walkConfigStruct(base, prefix, out); err != nil {
+			if err := walkConfigStruct(base, prefix, out, visiting); err != nil {
 				return err
 			}
 			continue
@@ -69,7 +74,7 @@ func walkConfigStruct(t reflect.Type, prefix string, out map[string]ConfigField)
 			key = prefix + "." + name
 		}
 		if base.Kind() == reflect.Struct && base != timeType {
-			if err := walkConfigStruct(base, key, out); err != nil {
+			if err := walkConfigStruct(base, key, out, visiting); err != nil {
 				return err
 			}
 			continue

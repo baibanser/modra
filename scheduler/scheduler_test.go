@@ -223,3 +223,138 @@ func TestSchedulerTaskTimeout(t *testing.T) {
 		t.Fatal("Run did not stop")
 	}
 }
+
+func TestSchedulerAddAfterRunAndNoTasks(t *testing.T) {
+	s := scheduler.New(scheduler.WithLogger(discardLogger()))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	time.Sleep(20 * time.Millisecond)
+
+	ran := make(chan struct{}, 1)
+	if err := s.Every("late", time.Second, func(context.Context) error {
+		// First run is one interval after registration; speed up using Add instead.
+		select {
+		case ran <- struct{}{}:
+		default:
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = ran
+	tick := make(chan struct{}, 1)
+	if err := s.Add("late-cron", "* * * * *", func(context.Context) error {
+		select {
+		case tick <- struct{}{}:
+		default:
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = tick
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not stop")
+	}
+}
+
+func TestSchedulerAddAfterRunActuallyExecutes(t *testing.T) {
+	s := scheduler.New(scheduler.WithLogger(discardLogger()))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	time.Sleep(20 * time.Millisecond)
+
+	ran := make(chan struct{}, 1)
+	if err := s.Every("late", 10*time.Millisecond, func(context.Context) error {
+		select {
+		case ran <- struct{}{}:
+		default:
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ran:
+	case <-time.After(2 * time.Second):
+		t.Fatal("task added after Run did not execute")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not stop")
+	}
+}
+
+func TestSchedulerPanicRecovery(t *testing.T) {
+	s := scheduler.New(scheduler.WithLogger(discardLogger()))
+	var count atomic.Int32
+	ran := make(chan struct{}, 1)
+	if err := s.Every("panic", 10*time.Millisecond, func(context.Context) error {
+		if count.Add(1) == 1 {
+			panic("boom")
+		}
+		select {
+		case ran <- struct{}{}:
+		default:
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	select {
+	case <-ran:
+	case <-time.After(2 * time.Second):
+		t.Fatal("scheduler did not continue after panic")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not stop")
+	}
+}
+
+func TestSchedulerShutdownBoundedForStuckHandler(t *testing.T) {
+	s := scheduler.New(scheduler.WithLogger(discardLogger()), scheduler.WithTaskTimeout(20*time.Millisecond))
+	started := make(chan struct{})
+	block := make(chan struct{})
+	if err := s.Every("stuck", 5*time.Millisecond, func(context.Context) error {
+		close(started)
+		<-block
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("task did not start")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(500 * time.Millisecond):
+		close(block)
+		t.Fatal("Run blocked on stuck handler")
+	}
+	close(block)
+}

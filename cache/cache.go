@@ -35,13 +35,17 @@ type Store interface {
 }
 
 // WithPrefix wraps store so every key is prefixed with prefix. An empty prefix
-// returns store unchanged and is useful when prefixing is disabled by config.
+// returns store unchanged. A non-empty prefix without a trailing ':' or '/' has
+// ':' appended so sibling prefixes do not overlap during Clear.
 func WithPrefix(store Store, prefix string) (Store, error) {
 	if store == nil {
 		return nil, ErrNilStore
 	}
 	if prefix == "" {
 		return store, nil
+	}
+	if !strings.HasSuffix(prefix, ":") && !strings.HasSuffix(prefix, "/") {
+		prefix += ":"
 	}
 	return &prefixed{store: store, prefix: prefix}, nil
 }

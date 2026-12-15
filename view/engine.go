@@ -34,9 +34,16 @@ func Layout(name string) Option {
 	return func(e *Engine) { e.layout = name }
 }
 
-// Funcs sets template functions.
+// Funcs sets template functions. The map is copied so later caller mutations do
+// not race with template execution.
 func Funcs(funcs template.FuncMap) Option {
-	return func(e *Engine) { e.funcs = funcs }
+	return func(e *Engine) {
+		copied := make(template.FuncMap, len(funcs))
+		for name, fn := range funcs {
+			copied[name] = fn
+		}
+		e.funcs = copied
+	}
 }
 
 // Dev disables template caching.
@@ -49,16 +56,24 @@ func New(root string, opts ...Option) (*Engine, error) {
 	if root == "" {
 		return nil, fmt.Errorf("view: empty root")
 	}
-	info, err := os.Stat(root)
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("view: root %q: %w", root, err)
+	}
+	info, err := os.Stat(abs)
 	if err != nil {
 		return nil, fmt.Errorf("view: root %q: %w", root, err)
 	}
 	if !info.IsDir() {
 		return nil, fmt.Errorf("view: root %q is not a directory", root)
 	}
+	resolvedRoot, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return nil, fmt.Errorf("view: root %q: %w", root, err)
+	}
 
 	e := &Engine{
-		root:   root,
+		root:   resolvedRoot,
 		layout: "layouts/app",
 		funcs:  make(template.FuncMap),
 		cache:  make(map[string]*template.Template),
@@ -126,26 +141,32 @@ func (e *Engine) load(name string) (*template.Template, error) {
 	pagePath := filepath.Join(e.root, filepath.FromSlash(name)+".html")
 	layoutPath := filepath.Join(e.root, filepath.FromSlash(e.layout)+".html")
 
-	if _, err := os.Stat(layoutPath); err != nil {
+	layoutResolved, err := resolveWithinRoot(e.root, layoutPath)
+	if err != nil {
 		return nil, fmt.Errorf("view: layout %q: %w", layoutPath, err)
 	}
-	if _, err := os.Stat(pagePath); err != nil {
+	pageResolved, err := resolveWithinRoot(e.root, pagePath)
+	if err != nil {
 		return nil, fmt.Errorf("view: page %q: %w", pagePath, err)
 	}
 
-	tmpl := template.New("layout").Funcs(e.funcs)
-	if _, err := tmpl.ParseFiles(layoutPath); err != nil {
+	tmpl := template.New("layout").Option("missingkey=error").Funcs(e.funcs)
+	if _, err := tmpl.ParseFiles(layoutResolved); err != nil {
 		return nil, fmt.Errorf("view: parse layout %q: %w", layoutPath, err)
 	}
 
 	partials, _ := filepath.Glob(filepath.Join(e.root, "partials", "*.html"))
 	for _, partial := range partials {
-		if _, err := tmpl.ParseFiles(partial); err != nil {
+		resolved, err := resolveWithinRoot(e.root, partial)
+		if err != nil {
+			return nil, fmt.Errorf("view: partial %q: %w", partial, err)
+		}
+		if _, err := tmpl.ParseFiles(resolved); err != nil {
 			return nil, fmt.Errorf("view: parse partial %q: %w", partial, err)
 		}
 	}
 
-	if _, err := tmpl.ParseFiles(pagePath); err != nil {
+	if _, err := tmpl.ParseFiles(pageResolved); err != nil {
 		return nil, fmt.Errorf("view: parse page %q: %w", pagePath, err)
 	}
 	if tmpl.Lookup("layout") == nil {
@@ -155,6 +176,18 @@ func (e *Engine) load(name string) (*template.Template, error) {
 		return nil, fmt.Errorf("view: page %q does not define \"content\"", pagePath)
 	}
 	return tmpl, nil
+}
+
+func resolveWithinRoot(root, path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(root, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("view: path %q escapes root", path)
+	}
+	return resolved, nil
 }
 
 func cleanName(name string) (string, error) {

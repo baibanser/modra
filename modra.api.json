@@ -1,6 +1,6 @@
 {
   "schema": "modra.modules/v1",
-  "framework": "v0.8.2",
+  "framework": "v0.8.3",
   "modules": [],
   "api": {
     "packages": [
@@ -517,7 +517,7 @@
           {
             "name": "Memory",
             "kind": "type",
-            "signature": "type Memory struct {\n\tmu    sync.Mutex\n\titems map[string]memoryEntry\n\tnow   func() time.Time\n}",
+            "signature": "type Memory struct {\n\tmu      sync.Mutex\n\titems   map[string]memoryEntry\n\tflights map[string]*flight\n\twrites  int\n\tnow     func() time.Time\n}",
             "stability": "frozen"
           },
           {
@@ -1435,7 +1435,7 @@
           {
             "name": "Bus",
             "kind": "type",
-            "signature": "type Bus struct {\n\tmu        sync.RWMutex\n\ttelemetry *observability.Telemetry\n\tbyType    map[reflect.Type][]Listener\n\tnames     map[string]bool\n}",
+            "signature": "type Bus struct {\n\tmu        sync.RWMutex\n\ttelemetry *observability.Telemetry\n\tbyType    map[reflect.Type][]Listener\n\tnames     map[string]bool\n\torder     []string\n}",
             "stability": "frozen"
           },
           {
@@ -2705,7 +2705,7 @@
           {
             "name": "Scheduler",
             "kind": "type",
-            "signature": "type Scheduler struct {\n\tmu          sync.Mutex\n\ttasks       map[string]*task\n\tlocation    *time.Location\n\ttelemetry   *observability.Telemetry\n\ttaskTimeout time.Duration\n\tlogger      *slog.Logger\n\n\truns     metric.Int64Counter\n\tduration metric.Float64Histogram\n}",
+            "signature": "type Scheduler struct {\n\tmu          sync.Mutex\n\ttasks       map[string]*task\n\tlocation    *time.Location\n\ttelemetry   *observability.Telemetry\n\ttaskTimeout time.Duration\n\tlogger      *slog.Logger\n\twake        chan struct{}\n\trunning     bool\n\n\truns     metric.Int64Counter\n\tduration metric.Float64Histogram\n}",
             "stability": "frozen"
           },
           {
@@ -3080,7 +3080,7 @@
           {
             "name": "Context",
             "kind": "type",
-            "signature": "type Context struct {\n\tw http.ResponseWriter\n\tr *http.Request\n\n\tparams    map[string]string\n\tmodule    string\n\trouteName string\n\trequestID string\n\tvalidator Validator\n\trenderer  Renderer\n\tsession   Session\n\tvalues    map[string]any\n\twrote     bool\n}",
+            "signature": "type Context struct {\n\tw http.ResponseWriter\n\tr *http.Request\n\n\tparams    map[string]string\n\tmodule    string\n\trouteName string\n\trequestID string\n\tvalidator Validator\n\trenderer  Renderer\n\tsession   Session\n\tvalues    map[string]any\n\tquery     url.Values\n\twrote     bool\n}",
             "stability": "frozen"
           },
           {

@@ -85,14 +85,14 @@ func ErrorHandler(logger *slog.Logger) Middleware {
 					)
 				}
 				if c.wroteAlready() {
-					return err
+					return nil
 				}
 				return c.writeError(he)
 			}
 
 			if errors.Is(err, sql.ErrNoRows) {
 				if c.wroteAlready() {
-					return err
+					return nil
 				}
 				return c.writeError(ErrNotFound)
 			}
@@ -102,7 +102,7 @@ func ErrorHandler(logger *slog.Logger) Middleware {
 			}
 			if errors.As(err, &validationErr) {
 				if c.wroteAlready() {
-					return err
+					return nil
 				}
 				return c.writeError(&HTTPError{
 					Status:  http.StatusUnprocessableEntity,
@@ -113,7 +113,7 @@ func ErrorHandler(logger *slog.Logger) Middleware {
 			}
 
 			if c.wroteAlready() {
-				return err
+				return nil
 			}
 			if logger != nil {
 				logger.Error("request failed",

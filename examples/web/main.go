@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,7 +38,7 @@ func run(logger *slog.Logger) error {
 	}
 	mgr, err := session.New(session.Config{
 		Key:    key,
-		Secure: false,
+		Secure: sessionSecure(),
 		MaxAge: time.Hour,
 	})
 	if err != nil {
@@ -82,4 +84,13 @@ func sessionKey() ([]byte, error) {
 		return b, nil
 	}
 	return nil, errors.New("SESSION_KEY must be 32 bytes encoded as hex or base64")
+}
+
+func sessionSecure() bool {
+	raw := strings.TrimSpace(os.Getenv("SESSION_SECURE"))
+	if raw == "" {
+		return false
+	}
+	enabled, err := strconv.ParseBool(raw)
+	return err == nil && enabled
 }

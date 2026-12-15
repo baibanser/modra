@@ -44,6 +44,8 @@ func TestCheckPackagesGenericRules(t *testing.T) {
 		"app.go":               "package app\n",
 		"web/web.go":           "package web\n\nimport _ \"example.com/app/routing\"\n",
 		"routing/routing.go":   "package routing\n",
+		"web/sub/sub.go":       "package sub\n\nimport _ \"example.com/app/routing/sub\"\n",
+		"routing/sub/sub.go":   "package sub\n",
 		"database/database.go": "package database\n\nimport _ \"example.com/app/orm\"\n",
 		"orm/orm.go":           "package orm\n",
 		"module/module.go":     "package module\n\nimport _ \"example.com/app\"\n",
@@ -59,6 +61,7 @@ func TestCheckPackagesGenericRules(t *testing.T) {
 	}
 	for _, want := range []string{
 		"web must not import routing",
+		"web must not import routing/sub",
 		"database must not import orm",
 		"module must not import the root modra package",
 		"production code must not import testkit",
@@ -108,6 +111,7 @@ import (
 		"console/console.go":              "package console\n",
 		"extra/extra.go":                  "package extra\n",
 		"internal/hidden/hidden.go":       "package hidden\n",
+		"internal/unregistered/u.go":      "package unregistered\n",
 	})
 	issues, err := CheckPackages(root)
 	if err != nil {
@@ -116,6 +120,7 @@ import (
 	for _, want := range []string{
 		"package github.com/baibanser/modra/web imports github.com/baibanser/modra/routing: web must not import routing",
 		"package github.com/baibanser/modra/extra: not in the public package allowlist",
+		"package github.com/baibanser/modra/internal/unregistered: not registered in PACKAGE_BOUNDARIES",
 		"package github.com/baibanser/modra/database imports example.com/external/pkg: external import not allowed",
 	} {
 		if !containsIssue(issues, want) {
@@ -262,6 +267,37 @@ var _ = context.Background
 	for _, issue := range issues {
 		if strings.Contains(issue, "untyped Query.Get") && !strings.Contains(issue, "/database") {
 			t.Errorf("typed Query.Get reported: %s", issue)
+		}
+	}
+}
+
+func TestCheckAPIRulesInterfaceAndAlias(t *testing.T) {
+	root := moduleFixture(t, "example.com/app", map[string]string{
+		"database/database.go": `package database
+
+import h "example.com/thirdparty/httpx"
+
+type Query interface {
+	Where(column string, value any) Query
+	Get(ctx any) error
+	OrderBy(column string, dir string) Query
+}
+
+var Handler func(h.Context) error
+`,
+	})
+	issues, err := CheckAPIRules(root, nil)
+	if err != nil {
+		t.Fatalf("CheckAPIRules: %v", err)
+	}
+	for _, want := range []string{
+		"Query.Where is forbidden",
+		"untyped Query.Get is forbidden",
+		"Query.OrderBy must accept (column string, dir Direction)",
+		"uses forbidden httpx.Context",
+	} {
+		if !containsIssue(issues, want) {
+			t.Errorf("issues missing %q:\n%s", want, strings.Join(issues, "\n"))
 		}
 	}
 }

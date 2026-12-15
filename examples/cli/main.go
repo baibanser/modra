@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/baibanser/modra"
 	"github.com/baibanser/modra/console"
@@ -16,11 +18,13 @@ import (
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	app := modra.New(
 		modra.Modules(demoModule()),
 		modra.Logger(logger),
 	)
-	if err := app.RunConsole(context.Background(), os.Args[1:]); err != nil {
+	if err := app.RunConsole(ctx, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

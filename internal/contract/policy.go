@@ -83,17 +83,23 @@ func forbiddenEdge(fromImportRel, toImportRel string) string {
 	fromBase := lastSegment(fromImportRel)
 	toBase := lastSegment(toImportRel)
 	switch {
-	case (fromImportRel == "web" || fromBase == "web") &&
-		(toImportRel == "routing" || toImportRel == "view" || toImportRel == "session" || toImportRel == "auth"):
+	case (relAtOrUnder(fromImportRel, "web") || fromBase == "web") &&
+		(relAtOrUnder(toImportRel, "routing") || relAtOrUnder(toImportRel, "view") ||
+			relAtOrUnder(toImportRel, "session") || relAtOrUnder(toImportRel, "auth")):
 		return "web must not import " + toImportRel
-	case (fromImportRel == "database" || fromBase == "database") && (toImportRel == "orm" || toBase == "orm"):
+	case (relAtOrUnder(fromImportRel, "database") || fromBase == "database") &&
+		(relAtOrUnder(toImportRel, "orm") || toBase == "orm"):
 		return "database must not import orm"
-	case (fromImportRel == "module" || fromBase == "module") && toImportRel == "":
+	case (relAtOrUnder(fromImportRel, "module") || fromBase == "module") && toImportRel == "":
 		return "module must not import the root modra package"
-	case toBase == "testkit" || toImportRel == "testkit":
+	case toBase == "testkit" || relAtOrUnder(toImportRel, "testkit"):
 		return "production code must not import testkit"
 	case strings.HasPrefix(toImportRel, "examples/") || strings.HasPrefix(toImportRel, "spikes/") || strings.HasPrefix(toImportRel, "cmd/"):
 		return "library code must not import example, spike, or cmd packages"
 	}
 	return ""
+}
+
+func relAtOrUnder(rel, target string) bool {
+	return rel == target || strings.HasPrefix(rel, target+"/")
 }

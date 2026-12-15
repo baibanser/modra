@@ -7,6 +7,8 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"path"
+	"strconv"
 	"strings"
 
 	"github.com/baibanser/modra/internal/manifest"
@@ -40,30 +42,57 @@ func CheckAPIRules(root string, m *manifest.Manifest) ([]string, error) {
 			if err != nil {
 				return nil, fmt.Errorf("contract: parse %s: %w", fileName, err)
 			}
+			aliases := importAliases(file)
 			for _, decl := range file.Decls {
-				d, ok := decl.(*ast.FuncDecl)
-				if !ok || !d.Name.IsExported() {
-					continue
-				}
-				recv := receiverTypeName(d.Recv)
-				name := d.Name.Name
-				if isRoot && recv == "App" && name == "Run" {
-					issues = append(issues, fmt.Sprintf("package %s: App.Run is forbidden; use RunHTTP, RunConsole, or Serve", pkg.ImportPath))
-				}
-				if (isDatabase || isORM) && recv == "Query" {
-					if name == "Where" {
-						issues = append(issues, fmt.Sprintf("package %s: Query.Where is forbidden", pkg.ImportPath))
+				switch d := decl.(type) {
+				case *ast.FuncDecl:
+					if !d.Name.IsExported() {
+						continue
 					}
-					if isDatabase && name == "Get" {
-						issues = append(issues, fmt.Sprintf("package %s: untyped Query.Get is forbidden; use Scan", pkg.ImportPath))
+					recv := receiverTypeName(d.Recv)
+					name := d.Name.Name
+					if isRoot && recv == "App" && name == "Run" {
+						issues = append(issues, fmt.Sprintf("package %s: App.Run is forbidden; use RunHTTP or RunConsole", pkg.ImportPath))
 					}
-					if name == "OrderBy" {
-						checkOrderBy(d, fset, pkg.ImportPath, &issues)
+					if (isDatabase || isORM) && recv == "Query" {
+						if name == "Where" {
+							issues = append(issues, fmt.Sprintf("package %s: Query.Where is forbidden", pkg.ImportPath))
+						}
+						if isDatabase && name == "Get" {
+							issues = append(issues, fmt.Sprintf("package %s: untyped Query.Get is forbidden; use Scan", pkg.ImportPath))
+						}
+						if name == "OrderBy" {
+							checkOrderByType(d.Type, fset, pkg.ImportPath, &issues)
+						}
 					}
-				}
-				for _, typeName := range funcTypeStrings(d.Type, fset) {
-					if strings.Contains(typeName, "httpx.Context") {
+					if usesForbiddenHTTPX(d.Type, aliases) {
 						issues = append(issues, fmt.Sprintf("package %s: %s uses forbidden httpx.Context; use *web.Context", pkg.ImportPath, name))
+					}
+				case *ast.GenDecl:
+					for _, spec := range d.Specs {
+						switch s := spec.(type) {
+						case *ast.TypeSpec:
+							if !s.Name.IsExported() {
+								continue
+							}
+							if (isDatabase || isORM) && s.Name.Name == "Query" {
+								if iface, ok := s.Type.(*ast.InterfaceType); ok {
+									checkQueryInterface(iface, fset, pkg.ImportPath, isDatabase, &issues)
+								}
+							}
+							if usesForbiddenHTTPX(s.Type, aliases) {
+								issues = append(issues, fmt.Sprintf("package %s: type %s uses forbidden httpx.Context; use *web.Context", pkg.ImportPath, s.Name.Name))
+							}
+						case *ast.ValueSpec:
+							for _, name := range s.Names {
+								if !name.IsExported() {
+									continue
+								}
+								if usesForbiddenHTTPX(s.Type, aliases) {
+									issues = append(issues, fmt.Sprintf("package %s: %s uses forbidden httpx.Context; use *web.Context", pkg.ImportPath, name.Name))
+								}
+							}
+						}
 					}
 				}
 			}
@@ -74,8 +103,8 @@ func CheckAPIRules(root string, m *manifest.Manifest) ([]string, error) {
 		if r.Framework {
 			expected := manifest.PublicPackages()
 			expectedSet := make(map[string]bool, len(expected))
-			for _, path := range expected {
-				expectedSet[path] = true
+			for _, p := range expected {
+				expectedSet[p] = true
 			}
 			actualSet := make(map[string]bool, len(m.API.Packages))
 			for _, pkg := range m.API.Packages {
@@ -84,9 +113,9 @@ func CheckAPIRules(root string, m *manifest.Manifest) ([]string, error) {
 					issues = append(issues, fmt.Sprintf("manifest api: package %s is not in the public package allowlist", pkg.Path))
 				}
 			}
-			for _, path := range expected {
-				if !actualSet[path] {
-					issues = append(issues, fmt.Sprintf("manifest api: missing public package %s", path))
+			for _, p := range expected {
+				if !actualSet[p] {
+					issues = append(issues, fmt.Sprintf("manifest api: missing public package %s", p))
 				}
 			}
 		}
@@ -102,10 +131,86 @@ func CheckAPIRules(root string, m *manifest.Manifest) ([]string, error) {
 	return issues, nil
 }
 
-func checkOrderBy(d *ast.FuncDecl, fset *token.FileSet, importPath string, issues *[]string) {
+func importAliases(file *ast.File) map[string]string {
+	out := make(map[string]string)
+	for _, imp := range file.Imports {
+		importPath, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		if imp.Name != nil {
+			if imp.Name.Name == "." || imp.Name.Name == "_" {
+				continue
+			}
+			out[imp.Name.Name] = importPath
+			continue
+		}
+		out[path.Base(importPath)] = importPath
+	}
+	return out
+}
+
+func usesForbiddenHTTPX(node ast.Node, aliases map[string]string) bool {
+	if node == nil {
+		return false
+	}
+	found := false
+	ast.Inspect(node, func(n ast.Node) bool {
+		if n == nil || found {
+			return false
+		}
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Context" {
+			return true
+		}
+		ident, ok := sel.X.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		if ident.Name == "httpx" {
+			found = true
+			return false
+		}
+		if importPath, ok := aliases[ident.Name]; ok && (importPath == "httpx" || strings.HasSuffix(importPath, "/httpx")) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func checkQueryInterface(iface *ast.InterfaceType, fset *token.FileSet, importPath string, isDatabase bool, issues *[]string) {
+	if iface.Methods == nil {
+		return
+	}
+	for _, field := range iface.Methods.List {
+		ft, ok := field.Type.(*ast.FuncType)
+		if !ok {
+			continue
+		}
+		for _, name := range field.Names {
+			if !name.IsExported() {
+				continue
+			}
+			switch name.Name {
+			case "Where":
+				*issues = append(*issues, fmt.Sprintf("package %s: Query.Where is forbidden", importPath))
+			case "Get":
+				if isDatabase {
+					*issues = append(*issues, fmt.Sprintf("package %s: untyped Query.Get is forbidden; use Scan", importPath))
+				}
+			case "OrderBy":
+				checkOrderByType(ft, fset, importPath, issues)
+			}
+		}
+	}
+}
+
+func checkOrderByType(ft *ast.FuncType, fset *token.FileSet, importPath string, issues *[]string) {
 	var params []*ast.Field
-	if d.Type.Params != nil {
-		params = d.Type.Params.List
+	if ft != nil && ft.Params != nil {
+		params = ft.Params.List
 	}
 	if len(params) != 2 {
 		*issues = append(*issues, fmt.Sprintf("package %s: Query.OrderBy must accept (column string, dir Direction)", importPath))
@@ -138,24 +243,6 @@ func receiverTypeName(recv *ast.FieldList) string {
 			return ""
 		}
 	}
-}
-
-func funcTypeStrings(ft *ast.FuncType, fset *token.FileSet) []string {
-	var out []string
-	if ft == nil {
-		return out
-	}
-	for _, list := range []*ast.FieldList{ft.Params, ft.Results} {
-		if list == nil {
-			continue
-		}
-		for _, field := range list.List {
-			if rendered := exprString(fset, field.Type); rendered != "" {
-				out = append(out, rendered)
-			}
-		}
-	}
-	return out
 }
 
 func exprString(fset *token.FileSet, expr ast.Expr) string {

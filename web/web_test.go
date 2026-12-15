@@ -209,6 +209,67 @@ func TestErrorHandlerUnknownError(t *testing.T) {
 	}
 }
 
+func TestErrorHandlerWroteResponseNoDoubleWrite(t *testing.T) {
+	h := RequestID()(ErrorHandler(testLogger())(func(c *Context) error {
+		c.Response().WriteHeader(http.StatusAccepted)
+		if _, err := io.WriteString(c.Response(), "partial"); err != nil {
+			return err
+		}
+		return ErrInternal
+	}))
+	c, rec := newTestContext(http.MethodGet, "/", nil)
+	if err := h(c); err != nil {
+		t.Fatalf("handler error = %v, want nil after response written", err)
+	}
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", rec.Code)
+	}
+	if rec.Body.String() != "partial" {
+		t.Fatalf("body = %q, want original body only", rec.Body.String())
+	}
+}
+
+func TestErrorHandlerSanitizesServerErrors(t *testing.T) {
+	h := ErrorHandler(testLogger())(func(*Context) error {
+		return Errorf(http.StatusInternalServerError, "db_error", "secret database host")
+	})
+	c, rec := newTestContext(http.MethodGet, "/", nil)
+	if err := h(c); err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Error.Code != "internal" || body.Error.Message != "internal server error" {
+		t.Fatalf("error body = %#v", body.Error)
+	}
+	if strings.Contains(rec.Body.String(), "secret") {
+		t.Fatalf("5xx body leaked internal detail: %s", rec.Body.String())
+	}
+}
+
+func TestQueryValues(t *testing.T) {
+	c, _ := newTestContext(http.MethodGet, "/?name=modra&page=2", nil)
+	if got := c.Query("name"); got != "modra" {
+		t.Fatalf("Query(name) = %q", got)
+	}
+	if got := c.Query("page"); got != "2" {
+		t.Fatalf("Query(page) = %q", got)
+	}
+	if got := c.Query("missing"); got != "" {
+		t.Fatalf("Query(missing) = %q", got)
+	}
+}
+
 func TestRecovery(t *testing.T) {
 	logger := testLogger()
 	h := Recovery(logger)(func(*Context) error {

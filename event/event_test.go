@@ -124,3 +124,62 @@ func TestConcurrentDispatch(t *testing.T) {
 		t.Fatalf("count = %d", count)
 	}
 }
+
+func TestNamesKeepRegistrationOrder(t *testing.T) {
+	bus := event.NewBus()
+	noopUser := func(context.Context, userCreated) error { return nil }
+	noopOrder := func(context.Context, orderPaid) error { return nil }
+	if err := bus.Listen(
+		event.On("user-a", noopUser),
+		event.On("order-a", noopOrder),
+		event.On("user-b", noopUser),
+	); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ {
+		names := bus.Names()
+		want := []string{"user-a", "order-a", "user-b"}
+		if len(names) != len(want) {
+			t.Fatalf("names = %#v", names)
+		}
+		for j := range want {
+			if names[j] != want[j] {
+				t.Fatalf("names = %#v, want %#v", names, want)
+			}
+		}
+	}
+}
+
+func TestDispatchRecoversPanicAndHonorsCanceledContext(t *testing.T) {
+	bus := event.NewBus()
+	afterCalled := false
+	if err := bus.Listen(
+		event.On("boom", func(context.Context, userCreated) error {
+			panic("listener exploded")
+		}),
+		event.On("after", func(context.Context, userCreated) error {
+			afterCalled = true
+			return nil
+		}),
+	); err != nil {
+		t.Fatal(err)
+	}
+	err := event.Dispatch(context.Background(), bus, userCreated{ID: 1})
+	if err == nil || !strings.Contains(err.Error(), "panic") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("panic Dispatch err = %v", err)
+	}
+	if !afterCalled {
+		t.Fatal("listener after panic was not called")
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	afterCalled = false
+	err = event.Dispatch(canceled, bus, userCreated{ID: 2})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Dispatch err = %v, want context.Canceled", err)
+	}
+	if afterCalled {
+		t.Fatal("listener ran with canceled context")
+	}
+}

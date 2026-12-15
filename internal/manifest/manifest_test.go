@@ -107,6 +107,13 @@ func TestConfigSchema(t *testing.T) {
 	}{}); err == nil {
 		t.Fatal("invalid bool default succeeded")
 	}
+
+	type recursiveConfig struct {
+		Child *recursiveConfig `json:"child"`
+	}
+	if _, err := configSchema(&recursiveConfig{}); err == nil || !strings.Contains(err.Error(), "recursive") {
+		t.Fatalf("recursive config err = %v, want recursive error", err)
+	}
 }
 
 func testCommand(name string) console.Command {

@@ -407,14 +407,18 @@ func (a *App) checkModules() []string {
 }
 
 func (a *App) checkAgents(root, file string) []string {
-	api, err := manifest.ScanAPI(root)
-	if err != nil {
-		return []string{err.Error()}
-	}
 	var packages []string
-	if api != nil {
-		for _, pkg := range api.Packages {
-			packages = append(packages, pkg.Path)
+	if modulePath, err := manifest.ModulePath(root); err == nil && modulePath == contract.FrameworkModulePath {
+		packages = manifest.PublicPackages()
+	} else {
+		api, err := manifest.ScanAPI(root)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		if api != nil {
+			for _, pkg := range api.Packages {
+				packages = append(packages, pkg.Path)
+			}
 		}
 	}
 	return contract.CheckAgents(file, contract.RenderAgentsBlock(Version, packages))

@@ -69,6 +69,17 @@ func TestParseRulesInList(t *testing.T) {
 	}
 }
 
+func TestParseRulesAfterIn(t *testing.T) {
+	rules := parseRules("in=admin,user,required")
+	if len(rules) != 2 || rules[0].name != "in" || rules[0].param != "admin,user" || rules[1].name != "required" {
+		t.Fatalf("rules = %#v", rules)
+	}
+	rules = parseRules("in=a,b,email")
+	if len(rules) != 2 || rules[0].name != "in" || rules[0].param != "a,b" || rules[1].name != "email" {
+		t.Fatalf("rules = %#v", rules)
+	}
+}
+
 func TestValidateRuleMessages(t *testing.T) {
 	type length struct {
 		Code string `json:"code" validate:"len=3"`

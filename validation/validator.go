@@ -126,14 +126,24 @@ func parseRules(tag string) []rule {
 			out = append(out, rule{name: part[:idx], param: part[idx+1:]})
 			continue
 		}
-		// Support `in=admin,user`: a bare token extends the previous in param.
-		if len(out) > 0 && out[len(out)-1].name == "in" {
+		// Support `in=admin,user`: a bare token extends the previous in param
+		// unless it is itself a known validation rule name.
+		if len(out) > 0 && out[len(out)-1].name == "in" && !isKnownRuleName(part) {
 			out[len(out)-1].param += "," + part
 			continue
 		}
 		out = append(out, rule{name: part})
 	}
 	return out
+}
+
+func isKnownRuleName(name string) bool {
+	switch name {
+	case "required", "min", "max", "len", "email", "in":
+		return true
+	default:
+		return false
+	}
 }
 
 func validateRule(name string, v reflect.Value, r rule) string {

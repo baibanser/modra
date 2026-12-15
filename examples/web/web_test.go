@@ -68,6 +68,21 @@ func TestSessionKeyRequiresEnvironment(t *testing.T) {
 	}
 }
 
+func TestSessionSecureConfig(t *testing.T) {
+	t.Setenv("SESSION_SECURE", "")
+	if sessionSecure() {
+		t.Fatal("default SESSION_SECURE should be false")
+	}
+	t.Setenv("SESSION_SECURE", "true")
+	if !sessionSecure() {
+		t.Fatal("SESSION_SECURE=true not honored")
+	}
+	t.Setenv("SESSION_SECURE", "invalid")
+	if sessionSecure() {
+		t.Fatal("invalid SESSION_SECURE should default false")
+	}
+}
+
 func TestSecurityHeadersOnLoginPage(t *testing.T) {
 	srv, client := setupWeb(t)
 	resp, _ := getBody(t, client, srv.URL+"/login")

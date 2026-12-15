@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -175,4 +177,126 @@ func ExampleNewMemory() {
 	found, _ := store.Get(ctx, "greeting", &greeting)
 	fmt.Println(found, greeting)
 	// Output: true hello
+}
+
+func TestRememberSingleFlightAndZeroValue(t *testing.T) {
+	var store cache.Memory
+	ctx := context.Background()
+	var calls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	loader := func(context.Context) (any, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		return "value", nil
+	}
+	const waiters = 8
+	var wg sync.WaitGroup
+	results := make(chan string, waiters)
+	errs := make(chan error, waiters)
+	for i := 0; i < waiters; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var out string
+			_, err := store.Remember(ctx, "key", time.Minute, loader, &out)
+			if err != nil {
+				errs <- err
+				return
+			}
+			results <- out
+		}()
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("loader did not start")
+	}
+	select {
+	case err := <-errs:
+		t.Fatalf("unexpected error while loader blocked: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	wg.Wait()
+	close(errs)
+	close(results)
+	for err := range errs {
+		t.Fatalf("Remember err = %v", err)
+	}
+	for out := range results {
+		if out != "value" {
+			t.Fatalf("out = %q", out)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("loader calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestRememberWaiterContextCancellation(t *testing.T) {
+	store := cache.NewMemory()
+	ctx := context.Background()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	loaderDone := make(chan error, 1)
+	go func() {
+		var out string
+		_, err := store.Remember(ctx, "key", time.Minute, func(context.Context) (any, error) {
+			close(started)
+			<-release
+			return "v", nil
+		}, &out)
+		loaderDone <- err
+	}()
+	<-started
+	waiterCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	var out string
+	if _, err := store.Remember(waiterCtx, "key", time.Minute, func(context.Context) (any, error) {
+		t.Error("waiter should not run loader")
+		return nil, nil
+	}, &out); !errors.Is(err, context.Canceled) {
+		t.Fatalf("waiter err = %v, want canceled", err)
+	}
+	close(release)
+	if err := <-loaderDone; err != nil {
+		t.Fatalf("loader err = %v", err)
+	}
+}
+
+func TestWithPrefixNormalizesDelimiter(t *testing.T) {
+	ctx := context.Background()
+	base := cache.NewMemory()
+	app, err := cache.WithPrefix(base, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apple, err := cache.WithPrefix(base, "apple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Set(ctx, "x", 1, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := apple.Set(ctx, "x", 2, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := base.Has(ctx, "app:x"); !ok {
+		t.Fatal("normalized prefix key missing")
+	}
+	if ok, _ := base.Has(ctx, "apple:x"); !ok {
+		t.Fatal("sibling prefix key missing")
+	}
+	if err := app.Clear(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := app.Has(ctx, "x"); ok {
+		t.Fatal("app key not cleared")
+	}
+	if ok, _ := apple.Has(ctx, "x"); !ok {
+		t.Fatal("sibling apple prefix cleared")
+	}
 }

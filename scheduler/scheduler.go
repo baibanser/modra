@@ -75,6 +75,8 @@ type Scheduler struct {
 	telemetry   *observability.Telemetry
 	taskTimeout time.Duration
 	logger      *slog.Logger
+	wake        chan struct{}
+	running     bool
 
 	runs     metric.Int64Counter
 	duration metric.Float64Histogram
@@ -87,6 +89,7 @@ func New(opts ...Option) *Scheduler {
 		location:    time.Local,
 		taskTimeout: 30 * time.Second,
 		logger:      slog.Default(),
+		wake:        make(chan struct{}, 1),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -118,7 +121,16 @@ func (s *Scheduler) Add(name, spec string, handler func(context.Context) error) 
 	if _, exists := s.tasks[name]; exists {
 		return fmt.Errorf("scheduler: duplicate task %q", name)
 	}
-	s.tasks[name] = &task{name: name, spec: spec, handler: handler}
+	t := &task{name: name, spec: spec, handler: handler}
+	if s.running {
+		if err := s.scheduleLocked(t, time.Now()); err != nil {
+			return err
+		}
+	}
+	s.tasks[name] = t
+	if s.running {
+		s.signalWakeLocked()
+	}
 	return nil
 }
 
@@ -141,8 +153,36 @@ func (s *Scheduler) Every(name string, interval time.Duration, handler func(cont
 	if _, exists := s.tasks[name]; exists {
 		return fmt.Errorf("scheduler: duplicate task %q", name)
 	}
-	s.tasks[name] = &task{name: name, interval: interval, handler: handler}
+	t := &task{name: name, interval: interval, handler: handler}
+	if s.running {
+		if err := s.scheduleLocked(t, time.Now()); err != nil {
+			return err
+		}
+	}
+	s.tasks[name] = t
+	if s.running {
+		s.signalWakeLocked()
+	}
 	return nil
+}
+
+func (s *Scheduler) scheduleLocked(t *task, now time.Time) error {
+	next, err := nextTaskTime(t, now.In(s.location))
+	if err != nil {
+		return err
+	}
+	t.next = next
+	return nil
+}
+
+func (s *Scheduler) signalWakeLocked() {
+	if s.wake == nil {
+		return
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 }
 
 // Run executes scheduled tasks until ctx is canceled. It waits for in-flight
@@ -154,6 +194,17 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	s.mu.Lock()
+	s.running = true
+	if s.wake == nil {
+		s.wake = make(chan struct{}, 1)
+	}
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.running = false
+		s.mu.Unlock()
+	}()
 	if err := s.initializeNext(time.Now()); err != nil {
 		return err
 	}
@@ -161,9 +212,13 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	for {
 		next, ok := s.earliestNext()
 		if !ok {
-			<-ctx.Done()
-			wg.Wait()
-			return nil
+			select {
+			case <-ctx.Done():
+				s.waitInflight(&wg)
+				return nil
+			case <-s.wake:
+				continue
+			}
 		}
 		delay := time.Until(next)
 		if delay < 0 {
@@ -173,8 +228,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			wg.Wait()
+			s.waitInflight(&wg)
 			return nil
+		case <-s.wake:
+			timer.Stop()
+			continue
 		case now := <-timer.C:
 			due := s.takeDue(now.In(s.location))
 			for _, t := range due {
@@ -188,6 +246,27 @@ func (s *Scheduler) Run(ctx context.Context) error {
 					s.execute(ctx, t)
 				}(t)
 			}
+		}
+	}
+}
+
+func (s *Scheduler) waitInflight(wg *sync.WaitGroup) {
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	timeout := s.taskTimeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		if s.logger != nil {
+			s.logger.Error("scheduler shutdown timed out waiting for in-flight tasks")
 		}
 	}
 }
@@ -248,6 +327,15 @@ func (s *Scheduler) takeDue(now time.Time) []*task {
 			continue
 		}
 		due = append(due, t)
+		if t.interval > 0 {
+			diff := now.Sub(t.next)
+			if diff < 0 {
+				diff = 0
+			}
+			steps := diff/t.interval + 1
+			t.next = t.next.Add(steps * t.interval)
+			continue
+		}
 		next, err := nextTaskTime(t, now)
 		if err != nil {
 			t.next = now.Add(time.Hour)
@@ -269,7 +357,7 @@ func (s *Scheduler) execute(ctx context.Context, t *task) {
 		timeout = 30 * time.Second
 	}
 	runCtx, cancel := context.WithTimeout(tctx, timeout)
-	err := t.handler(runCtx)
+	err := runTask(runCtx, t.handler)
 	cancel()
 	status := "success"
 	if err != nil {
@@ -292,4 +380,13 @@ func (s *Scheduler) execute(ctx context.Context, t *task) {
 			attribute.String("status", status),
 		))
 	}
+}
+
+func runTask(ctx context.Context, handler func(context.Context) error) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("scheduler: task panic: %v", recovered)
+		}
+	}()
+	return handler(ctx)
 }

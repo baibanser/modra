@@ -40,6 +40,11 @@ func CheckPackages(root string) ([]string, error) {
 		if r.Framework && public && !allowlist[pkg.ImportPath] {
 			issues = append(issues, fmt.Sprintf("package %s: not in the public package allowlist", pkg.ImportPath))
 		}
+		if r.Framework {
+			if _, known := frameworkAllowedImports[suffix]; !known {
+				issues = append(issues, fmt.Sprintf("package %s: not registered in PACKAGE_BOUNDARIES", pkg.ImportPath))
+			}
+		}
 
 		for _, imp := range sortedKeys(pkg.Imports) {
 			if parent, ok := internalParent(imp); ok {

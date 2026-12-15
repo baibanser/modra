@@ -6,7 +6,7 @@ import (
 )
 
 func newModule() *module.Module {
-	h := &webHandler{}
+	h := newWebHandler()
 	return module.New("web",
 		module.Prefix(""),
 		module.Routes(func(r *routing.Router) {

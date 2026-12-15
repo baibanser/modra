@@ -118,14 +118,32 @@ func (l *Local) Put(ctx context.Context, p string, r io.Reader) error {
 		_ = f.Close()
 		return fmt.Errorf("storage: chmod temp file: %w", err)
 	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("storage: sync temp file: %w", err)
+	}
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("storage: close temp file: %w", err)
 	}
 	if err := l.root.Rename(tmp, rel); err != nil {
 		return fmt.Errorf("storage: rename temp file: %w", err)
 	}
+	syncDir(l.absRoot, dir)
 	cleanup = false
 	return nil
+}
+
+func syncDir(root, dir string) {
+	path := root
+	if dir != "." && dir != "" {
+		path = filepath.Join(root, dir)
+	}
+	d, err := os.Open(path) //nolint:gosec // path is confined under the local storage root.
+	if err != nil {
+		return
+	}
+	_ = d.Sync()
+	_ = d.Close()
 }
 
 // Get opens path for reading. Missing files return ErrNotFound.
@@ -243,6 +261,9 @@ func normalizePath(p string) (string, error) {
 	}
 	rel := path.Clean(p)
 	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+		return "", fmt.Errorf("%w: %q", ErrInvalidPath, p)
+	}
+	if strings.HasPrefix(path.Base(rel), ".modra-") {
 		return "", fmt.Errorf("%w: %q", ErrInvalidPath, p)
 	}
 	return rel, nil

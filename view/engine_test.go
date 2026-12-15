@@ -2,6 +2,7 @@ package view
 
 import (
 	"context"
+	"html/template"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,7 +74,7 @@ func TestDevReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := engine.Render(context.Background(), "login", Data{"Title": "one"}); err != nil {
+	if _, err := engine.Render(context.Background(), "login", Data{"Title": "one", "Body": "body"}); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(root, "login.html"), `{{define "content"}}<h1>{{.Title}}2</h1>{{end}}`)
@@ -108,5 +109,42 @@ func TestViewErrors(t *testing.T) {
 	}
 	if _, err := bad.Render(context.Background(), "page", nil); err == nil || !strings.Contains(err.Error(), "content") {
 		t.Fatalf("error = %v, want content error", err)
+	}
+}
+
+func TestFuncsCopyMissingKeyAndSymlinkEscape(t *testing.T) {
+	root := setupView(t)
+	funcs := template.FuncMap{
+		"greet": func(name string) string { return "hi " + name },
+	}
+	engine, err := New(root, Funcs(funcs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	funcs["greet"] = func(string) string { return "mutated" }
+	writeFile(t, filepath.Join(root, "greet.html"), `{{define "content"}}{{greet .Name}}{{end}}`)
+	data, err := engine.Render(context.Background(), "greet", Data{"Name": "modra"})
+	if err != nil {
+		t.Fatalf("Render greet: %v", err)
+	}
+	if !strings.Contains(string(data), "hi modra") || strings.Contains(string(data), "mutated") {
+		t.Fatalf("body = %q", data)
+	}
+
+	writeFile(t, filepath.Join(root, "missingkey.html"), `{{define "content"}}{{.Missing}}{{end}}`)
+	if _, err := engine.Render(context.Background(), "missingkey", Data{}); err == nil {
+		t.Fatal("missing key did not return an error")
+	}
+
+	outsideDir := t.TempDir()
+	outside := filepath.Join(outsideDir, "outside.html")
+	if err := os.WriteFile(outside, []byte(`{{define "content"}}<p>outside</p>{{end}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape.html")); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if _, err := engine.Render(context.Background(), "escape", nil); err == nil || !strings.Contains(err.Error(), "escapes root") {
+		t.Fatalf("symlink escape err = %v, want escapes root", err)
 	}
 }

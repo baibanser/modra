@@ -1,12 +1,15 @@
 package web
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 )
 
 // RouteInfo is the route metadata attached to a request by the router.
@@ -29,7 +32,55 @@ type Context struct {
 	renderer  Renderer
 	session   Session
 	values    map[string]any
+	query     url.Values
 	wrote     bool
+}
+
+type trackingWriter struct {
+	http.ResponseWriter
+	c *Context
+}
+
+func (w *trackingWriter) WriteHeader(status int) {
+	w.c.wrote = true
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *trackingWriter) Write(b []byte) (int, error) {
+	w.c.wrote = true
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *trackingWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *trackingWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *trackingWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if h, ok := w.ResponseWriter.(http.Hijacker); ok {
+		return h.Hijack()
+	}
+	return nil, nil, http.ErrNotSupported
+}
+
+func (w *trackingWriter) Push(target string, opts *http.PushOptions) error {
+	if p, ok := w.ResponseWriter.(http.Pusher); ok {
+		return p.Push(target, opts)
+	}
+	return http.ErrNotSupported
+}
+
+func (w *trackingWriter) ReadFrom(r io.Reader) (int64, error) {
+	w.c.wrote = true
+	if rf, ok := w.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(r)
+	}
+	return io.Copy(w.ResponseWriter, r)
 }
 
 // ContextOption configures a request Context.
@@ -49,9 +100,11 @@ func WithRenderer(r Renderer) ContextOption {
 // normally receive the Context rather than constructing one.
 func NewContext(w http.ResponseWriter, r *http.Request, opts ...ContextOption) *Context {
 	c := &Context{
-		w:      w,
 		r:      r,
 		params: make(map[string]string),
+	}
+	if w != nil {
+		c.w = &trackingWriter{ResponseWriter: w, c: c}
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -81,8 +134,16 @@ func (c *Context) Response() http.ResponseWriter { return c.w }
 // Param returns a route path parameter.
 func (c *Context) Param(name string) string { return c.params[name] }
 
-// Query returns a query string value.
-func (c *Context) Query(name string) string { return c.r.URL.Query().Get(name) }
+// Query returns a query string value. The query is parsed once per request.
+func (c *Context) Query(name string) string {
+	if c.query == nil && c.r != nil && c.r.URL != nil {
+		c.query = c.r.URL.Query()
+	}
+	if c.query == nil {
+		return ""
+	}
+	return c.query.Get(name)
+}
 
 // Header returns a request header value.
 func (c *Context) Header(name string) string { return c.r.Header.Get(name) }
@@ -133,9 +194,14 @@ func (c *Context) Value(key string) any {
 
 // SetResponse replaces the response writer. It is used by session middleware.
 func (c *Context) SetResponse(w http.ResponseWriter) {
-	if w != nil {
-		c.w = w
+	if w == nil {
+		return
 	}
+	if tracked, ok := w.(*trackingWriter); ok && tracked.c == c {
+		c.w = w
+		return
+	}
+	c.w = &trackingWriter{ResponseWriter: w, c: c}
 }
 
 // Module returns the current module name, or "" if no route matched.
@@ -259,6 +325,11 @@ func (c *Context) writeError(e *HTTPError) error {
 		Message:   e.Message,
 		Fields:    e.Fields,
 		RequestID: c.requestID,
+	}
+	if status >= http.StatusInternalServerError {
+		body.Code = "internal"
+		body.Message = "internal server error"
+		body.Fields = nil
 	}
 	if body.Code == "" {
 		body.Code = http.StatusText(status)

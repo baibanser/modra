@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -180,5 +181,29 @@ func TestMemoryConcurrent(t *testing.T) {
 	wg.Wait()
 	if err := m.Clear(ctx, "worker:"); err != nil {
 		t.Fatalf("Clear: %v", err)
+	}
+}
+
+func TestMemoryExpiredCleanupOnWrites(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	m := newMemoryWithClock(func() time.Time { return now })
+	ctx := context.Background()
+	for i := 0; i < 10; i++ {
+		if err := m.Set(ctx, "old"+string(rune('a'+i)), i, time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(time.Minute)
+	for i := 0; i < 256; i++ {
+		if err := m.Set(ctx, "new"+string(rune(i%26))+"-"+string(rune('a'+i/26)), i, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key := range m.items {
+		if strings.HasPrefix(key, "old") {
+			t.Fatalf("expired key %q survived periodic cleanup", key)
+		}
 	}
 }
