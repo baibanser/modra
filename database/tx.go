@@ -11,8 +11,8 @@ import (
 type txState int
 
 const (
-	txActive txState = iota
-	txCommitted
+	// txActive is the zero value; only finished states need named constants.
+	txCommitted txState = iota + 1
 	txRolledBack
 	txFailed
 )
@@ -98,10 +98,4 @@ func (tx *Tx) Rollback(ctx context.Context) error {
 	}
 	tx.state = txRolledBack
 	return nil
-}
-
-func (tx *Tx) active() bool {
-	tx.mu.Lock()
-	defer tx.mu.Unlock()
-	return tx.state == txActive
 }

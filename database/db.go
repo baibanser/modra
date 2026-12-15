@@ -117,7 +117,7 @@ func (db *DB) Transaction(ctx context.Context, fn func(*Tx) error) error {
 	func() {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				rollbackWithTimeout(ctx, tx)
+				_ = rollbackWithTimeout(ctx, tx)
 				panic(recovered)
 			}
 		}()

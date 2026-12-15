@@ -701,7 +701,10 @@ func (a *App) RunHTTP(ctx context.Context, addr string) error {
 	case bgErr := <-bgErrCh:
 		a.lm.Fail(bgErr)
 		shutdownErr := shutdown()
-		<-errCh
+		serveErr := <-errCh
+		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			return errors.Join(bgErr, shutdownErr, serveErr)
+		}
 		return errors.Join(bgErr, shutdownErr)
 
 	case err := <-errCh:

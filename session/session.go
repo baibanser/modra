@@ -251,7 +251,7 @@ func (w *sessionWriter) ensureSaved() error {
 }
 
 func (w *sessionWriter) writeSaveError() {
-	header := w.ResponseWriter.Header()
+	header := w.Header()
 	header.Set("Content-Type", "application/json; charset=utf-8")
 	header.Del("Content-Length")
 	header.Del("Location")
