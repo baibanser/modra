@@ -399,8 +399,8 @@ func (w *Worker) Run(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	reserveCtx, stopReserve := context.WithCancel(ctx)
+	defer stopReserve()
 	var wg sync.WaitGroup
 	errCh := make(chan error, 1)
 	report := func(err error) {
@@ -409,7 +409,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 		select {
 		case errCh <- err:
-			cancel()
+			stopReserve()
 		default:
 		}
 	}
@@ -418,12 +418,12 @@ func (w *Worker) Run(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 			for {
-				if runCtx.Err() != nil {
+				if reserveCtx.Err() != nil {
 					return
 				}
-				processed, err := w.processOne(runCtx)
+				processed, err := w.processOne(reserveCtx, ctx)
 				if err != nil {
-					if runCtx.Err() != nil {
+					if ctx.Err() != nil {
 						return
 					}
 					report(err)
@@ -434,7 +434,7 @@ func (w *Worker) Run(ctx context.Context) error {
 				}
 				timer := time.NewTimer(w.pollInterval)
 				select {
-				case <-runCtx.Done():
+				case <-reserveCtx.Done():
 					timer.Stop()
 					return
 				case <-timer.C:
@@ -460,7 +460,7 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	processed, err := w.processOne(ctx)
+	processed, err := w.processOne(ctx, ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -470,8 +470,8 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	return 0, nil
 }
 
-func (w *Worker) processOne(ctx context.Context) (bool, error) {
-	job, err := w.queue.driver.Reserve(ctx, w.queues, w.lease, w.workerID)
+func (w *Worker) processOne(reserveCtx, baseCtx context.Context) (bool, error) {
+	job, err := w.queue.driver.Reserve(reserveCtx, w.queues, w.lease, w.workerID)
 	if err != nil {
 		if errors.Is(err, ErrNoJob) {
 			return false, nil
@@ -483,15 +483,15 @@ func (w *Worker) processOne(ctx context.Context) (bool, error) {
 	}
 	if job.Attempts > job.MaxAttempts {
 		lastErr := "queue: lease expired after maximum attempts"
-		if err := storeCall(ctx, func(sc context.Context) error { return w.queue.driver.DeadLetter(sc, job, lastErr) }); err != nil {
+		if err := storeCall(baseCtx, func(sc context.Context) error { return w.queue.driver.DeadLetter(sc, job, lastErr) }); err != nil {
 			return true, err
 		}
-		w.record(ctx, job, "dead", 0)
+		w.record(baseCtx, job, "dead", 0)
 		return true, nil
 	}
 
 	start := time.Now()
-	execCtx := ctx
+	execCtx := baseCtx
 	if w.telemetry != nil {
 		execCtx = w.telemetry.Extract(execCtx, job.Headers)
 	}
@@ -507,10 +507,10 @@ func (w *Worker) processOne(ctx context.Context) (bool, error) {
 	handler, ok := w.lookupHandler(job.Name)
 	if !ok {
 		lastErr := ErrUnknownHandler(job.Name).Error()
-		if err := storeCall(ctx, func(sc context.Context) error { return w.queue.driver.DeadLetter(sc, job, lastErr) }); err != nil {
+		if err := storeCall(baseCtx, func(sc context.Context) error { return w.queue.driver.DeadLetter(sc, job, lastErr) }); err != nil {
 			return true, err
 		}
-		w.record(ctx, job, "dead", time.Since(start))
+		w.record(baseCtx, job, "dead", time.Since(start))
 		span.RecordError(ErrUnknownHandler(job.Name))
 		span.SetStatus(codes.Error, lastErr)
 		return true, nil
@@ -521,44 +521,66 @@ func (w *Worker) processOne(ctx context.Context) (bool, error) {
 		timeout = DefaultTimeout
 	}
 	handlerCtx, cancelHandler := context.WithTimeout(execCtx, timeout)
-	runErr := handler(handlerCtx, job)
+	runErr := callHandler(handlerCtx, handler, cloneJob(job))
 	cancelHandler()
 
 	switch {
 	case runErr == nil:
-		if err := storeCall(ctx, func(sc context.Context) error { return w.queue.driver.Ack(sc, job) }); err != nil {
+		if err := storeCall(baseCtx, func(sc context.Context) error { return w.queue.driver.Ack(sc, job) }); err != nil {
 			return true, err
 		}
-		w.record(ctx, job, "success", time.Since(start))
+		w.record(baseCtx, job, "success", time.Since(start))
 		return true, nil
-	case ctx.Err() != nil:
+	case baseCtx.Err() != nil && errors.Is(runErr, context.Canceled):
 		// Worker is shutting down: return the job to the queue without
 		// consuming an attempt.
-		if err := storeCall(ctx, func(sc context.Context) error { return w.queue.driver.Release(sc, job) }); err != nil {
+		if err := storeCall(baseCtx, func(sc context.Context) error { return w.queue.driver.Release(sc, job) }); err != nil {
 			return true, err
 		}
-		w.record(ctx, job, "released", time.Since(start))
+		w.record(baseCtx, job, "released", time.Since(start))
 		span.RecordError(runErr)
 		return true, nil
 	case job.Attempts >= job.MaxAttempts:
-		if err := storeCall(ctx, func(sc context.Context) error { return w.queue.driver.DeadLetter(sc, job, runErr.Error()) }); err != nil {
+		if err := storeCall(baseCtx, func(sc context.Context) error { return w.queue.driver.DeadLetter(sc, job, runErr.Error()) }); err != nil {
 			return true, err
 		}
-		w.record(ctx, job, "dead", time.Since(start))
+		w.record(baseCtx, job, "dead", time.Since(start))
 		span.RecordError(runErr)
 		span.SetStatus(codes.Error, runErr.Error())
 		return true, nil
 	default:
 		delay := w.retryDelay(job.Attempts)
 		next := time.Now().Add(delay)
-		if err := storeCall(ctx, func(sc context.Context) error { return w.queue.driver.Retry(sc, job, next, runErr.Error()) }); err != nil {
+		if err := storeCall(baseCtx, func(sc context.Context) error { return w.queue.driver.Retry(sc, job, next, runErr.Error()) }); err != nil {
 			return true, err
 		}
-		w.record(ctx, job, "retry", time.Since(start))
+		w.record(baseCtx, job, "retry", time.Since(start))
 		span.RecordError(runErr)
 		span.SetStatus(codes.Error, runErr.Error())
 		return true, nil
 	}
+}
+
+func cloneJob(job *Job) *Job {
+	if job == nil {
+		return nil
+	}
+	cp := *job
+	cp.Payload = append([]byte(nil), job.Payload...)
+	cp.Headers = make(map[string]string, len(job.Headers))
+	for k, v := range job.Headers {
+		cp.Headers[k] = v
+	}
+	return &cp
+}
+
+func callHandler(ctx context.Context, handler Handler, job *Job) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("queue: handler panic: %v", recovered)
+		}
+	}()
+	return handler(ctx, job)
 }
 
 // ErrUnknownHandler reports a job with no registered handler.

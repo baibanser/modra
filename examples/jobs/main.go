@@ -150,6 +150,10 @@ func jobsModule(db *database.DB, out io.Writer) (*jobsServices, *module.Module) 
 }
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -161,17 +165,20 @@ func main() {
 	db, err := database.Open(ctx, database.Config{DSN: dsn})
 	if err != nil {
 		logger.Error("open database", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	svc, mod := jobsModule(db, os.Stdout)
 	app := modra.New(modra.Modules(mod), modra.DB("", db), modra.EventBus(svc.bus), modra.Logger(logger))
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = app.Shutdown(shutdownCtx)
+		if err := app.Shutdown(shutdownCtx); err != nil {
+			logger.Error("shutdown", "error", err)
+		}
 	}()
 	if err := app.RunConsole(ctx, os.Args[1:]); err != nil {
 		logger.Error("jobs exited", "error", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

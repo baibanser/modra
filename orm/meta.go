@@ -36,6 +36,7 @@ type meta struct {
 	fields     map[string][]int // column -> field path
 	createdAt  []int
 	updatedAt  []int
+	updatedCol string
 	deletedAt  []int
 	deletedCol string
 	relations  map[string]*relation
@@ -103,6 +104,9 @@ func deriveMeta(t reflect.Type) (*meta, error) {
 	for name, rel := range m.relations {
 		switch rel.kind {
 		case relHasMany, relHasOne:
+			if rel.localKey == "" {
+				rel.localKey = m.primaryKey
+			}
 			if _, ok := m.fields[rel.localKey]; !ok {
 				return nil, fmt.Errorf("%w: relation %s localKey %q not found", ErrInvalidModel, name, rel.localKey)
 			}
@@ -180,6 +184,7 @@ func (b *metaBuilder) walk(t reflect.Type, prefix []int) error {
 				return fmt.Errorf("%w: %s.%s must be time.Time", ErrInvalidModel, b.root, f.Name)
 			}
 			b.meta.updatedAt = path
+			b.meta.updatedCol = col
 		}
 		if opts["deletedAt"] == "true" {
 			if f.Type != timeType && f.Type != reflect.PointerTo(timeType) {
@@ -224,7 +229,11 @@ func (b *metaBuilder) relation(f reflect.StructField, path []int, kind relationK
 		return nil, fmt.Errorf("%w: %s.%s relation child must be a struct", ErrInvalidModel, b.root, f.Name)
 	}
 	if rel.table == "" {
-		rel.table = snake(rel.childType.Name())
+		if name := tableName(rel.childType); name != "" {
+			rel.table = name
+		} else {
+			rel.table = snake(rel.childType.Name())
+		}
 	}
 	if rel.table == "" {
 		return nil, fmt.Errorf("%w: %s.%s relation has no table", ErrInvalidModel, b.root, f.Name)
@@ -234,9 +243,6 @@ func (b *metaBuilder) relation(f reflect.StructField, path []int, kind relationK
 	case relHasMany, relHasOne:
 		if rel.foreignKey == "" {
 			return nil, fmt.Errorf("%w: %s.%s relation needs foreignKey", ErrInvalidModel, b.root, f.Name)
-		}
-		if rel.localKey == "" {
-			rel.localKey = b.meta.primaryKey
 		}
 	case relBelongsTo:
 		if rel.foreignKey == "" {

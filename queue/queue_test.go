@@ -3,6 +3,7 @@ package queue_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -301,6 +302,67 @@ func TestWorkerGracefulShutdownReleasesJob(t *testing.T) {
 	driver.mu.Unlock()
 	if attempts != 0 {
 		t.Fatalf("released attempts = %d", attempts)
+	}
+}
+
+func TestWorkerHandlerGetsJobCopyAndPanicRecovery(t *testing.T) {
+	ctx := context.Background()
+	driver := newMemDriver()
+	q := queue.New(driver)
+	worker := queue.NewWorker(q, queue.WithPollInterval(time.Millisecond), queue.WithRetryDelay(func(int) time.Duration { return 0 }))
+
+	if err := worker.Handle("mutate", func(ctx context.Context, job *queue.Job) error {
+		job.ID = "other"
+		job.Attempts = 999
+		job.Headers["x"] = "changed"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := q.Enqueue(ctx, "mutate", nil, queue.WithHeaders(map[string]string{"x": "1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if processed, err := worker.RunOnce(ctx); err != nil || processed != 1 {
+		t.Fatalf("mutate RunOnce = %d, %v", processed, err)
+	}
+	if got := driver.state(id); got != "done" {
+		t.Fatalf("original job state = %q, want done", got)
+	}
+	if driver.state("other") == "done" {
+		t.Fatal("handler mutation changed driver target job")
+	}
+
+	if err := worker.Handle("panic", func(context.Context, *queue.Job) error {
+		panic("boom")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	panicID, err := q.Enqueue(ctx, "panic", nil, queue.WithMaxAttempts(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if processed, err := worker.RunOnce(ctx); err != nil || processed != 1 {
+		t.Fatalf("panic RunOnce = %d, %v", processed, err)
+	}
+	if got := driver.state(panicID); got != "dead" {
+		t.Fatalf("panic job state = %q, want dead", got)
+	}
+	dead, err := driver.DeadLetters(ctx, queue.DefaultQueue, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundPanic := false
+	for _, job := range dead {
+		if job.ID == panicID {
+			foundPanic = true
+			if !strings.Contains(job.LastError, "handler panic") {
+				t.Fatalf("panic last error = %q", job.LastError)
+			}
+		}
+	}
+	if !foundPanic {
+		t.Fatalf("panic job missing from dead letters: %#v", dead)
 	}
 }
 

@@ -3,6 +3,7 @@ package orm_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,10 +50,11 @@ type testDoc struct {
 func (*testDoc) TableName() string { return "test_docs" }
 
 type hookModel struct {
-	ID    int64     `db:"id"`
-	Title string    `db:"title"`
-	Calls *[]string `db:"-"`
-	Fail  bool      `db:"-"`
+	ID        int64     `db:"id"`
+	Title     string    `db:"title"`
+	Calls     *[]string `db:"-"`
+	Fail      bool      `db:"-"`
+	FailAfter bool      `db:"-"`
 }
 
 func (*hookModel) TableName() string { return "test_hooks" }
@@ -65,7 +67,13 @@ func (h *hookModel) BeforeCreate(context.Context) error {
 	return nil
 }
 
-func (h *hookModel) AfterCreate(context.Context) error  { h.record("afterCreate"); return nil }
+func (h *hookModel) AfterCreate(context.Context) error {
+	h.record("afterCreate")
+	if h.FailAfter {
+		return errors.New("hook: after create failed")
+	}
+	return nil
+}
 func (h *hookModel) BeforeUpdate(context.Context) error { h.record("beforeUpdate"); return nil }
 func (h *hookModel) AfterUpdate(context.Context) error  { h.record("afterUpdate"); return nil }
 func (h *hookModel) BeforeDelete(context.Context) error { h.record("beforeDelete"); return nil }
@@ -75,6 +83,25 @@ func (h *hookModel) record(call string) {
 	if h.Calls != nil {
 		*h.Calls = append(*h.Calls, call)
 	}
+}
+
+type deleteHookModel struct {
+	ID    int64  `db:"id"`
+	Title string `db:"title"`
+}
+
+var deleteHookCalls []string
+
+func (*deleteHookModel) TableName() string { return "test_delete_hooks" }
+
+func (*deleteHookModel) BeforeDelete(context.Context) error {
+	deleteHookCalls = append(deleteHookCalls, "beforeDelete")
+	return nil
+}
+
+func (*deleteHookModel) AfterDelete(context.Context) error {
+	deleteHookCalls = append(deleteHookCalls, "afterDelete")
+	return nil
 }
 
 func setupORM(t *testing.T) *database.DB {
@@ -95,6 +122,7 @@ func setupORM(t *testing.T) *database.DB {
 		)`,
 		`create table test_docs (id uuid primary key default gen_random_uuid(), title text not null)`,
 		`create table test_hooks (id bigserial primary key, title text not null)`,
+		`create table test_delete_hooks (id bigserial primary key, title text not null)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(ctx, stmt); err != nil {
@@ -159,11 +187,17 @@ func TestModelCRUDAndSoftDelete(t *testing.T) {
 		t.Fatalf("title = %q", updated.Title)
 	}
 
+	beforeDelete := post.UpdatedAt
+	time.Sleep(time.Millisecond)
 	if err := posts.Delete(ctx, post.ID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if _, err := posts.Query().FindByID(ctx, post.ID); !errors.Is(err, database.ErrNoRows) {
 		t.Fatalf("soft-deleted FindByID err = %v, want ErrNoRows", err)
+	}
+	post.Title = "resurrect"
+	if err := posts.Save(ctx, post); !errors.Is(err, database.ErrNoRows) {
+		t.Fatalf("Save soft-deleted row err = %v, want ErrNoRows", err)
 	}
 	if n, err := posts.Query().Count(ctx); err != nil || n != 0 {
 		t.Fatalf("Count = %d, %v", n, err)
@@ -185,6 +219,9 @@ func TestModelCRUDAndSoftDelete(t *testing.T) {
 	}
 	if trashed.DeletedAt == nil {
 		t.Fatal("WithTrashed did not return deleted_at")
+	}
+	if !trashed.UpdatedAt.After(beforeDelete) {
+		t.Fatalf("soft delete did not advance updated_at: %v <= %v", trashed.UpdatedAt, beforeDelete)
 	}
 
 	if err := posts.Delete(ctx, post.ID); !errors.Is(err, database.ErrNoRows) {
@@ -326,6 +363,35 @@ func TestModelHooks(t *testing.T) {
 	failing := &hookModel{Title: "rejected", Calls: &rejected, Fail: true}
 	if err := models.Create(ctx, failing); err == nil {
 		t.Fatal("Create with failing hook succeeded")
+	}
+	var afterFailCalls []string
+	afterFail := &hookModel{Title: "after-fail", Calls: &afterFailCalls, FailAfter: true}
+	if err := models.Create(ctx, afterFail); err == nil || !strings.Contains(err.Error(), "after create failed") {
+		t.Fatalf("Create with failing AfterCreate err = %v", err)
+	}
+	if n, err := models.Query().WhereEq("title", "after-fail").Count(ctx); err != nil || n != 0 {
+		t.Fatalf("rolled back hook row count = %d, %v", n, err)
+	}
+}
+
+func TestDeleteByIDRunsHooks(t *testing.T) {
+	db := setupORM(t)
+	ctx := context.Background()
+	models := orm.NewModel[deleteHookModel](db)
+	v := &deleteHookModel{Title: "with-hooks"}
+	if err := models.Create(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	deleteHookCalls = nil
+	if err := models.Delete(ctx, v.ID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	want := []string{"beforeDelete", "afterDelete"}
+	if len(deleteHookCalls) != len(want) || deleteHookCalls[0] != want[0] || deleteHookCalls[1] != want[1] {
+		t.Fatalf("delete hooks = %#v, want %#v", deleteHookCalls, want)
+	}
+	if _, err := models.Query().FindByID(ctx, v.ID); !errors.Is(err, database.ErrNoRows) {
+		t.Fatalf("FindByID after delete = %v, want ErrNoRows", err)
 	}
 	if n, err := models.Query().Count(ctx); err != nil || n != 0 {
 		t.Fatalf("Count = %d, %v; want 0", n, err)

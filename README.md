@@ -4,7 +4,7 @@ Modern Go application framework with a ThinkPHP 5.1-style developer experience, 
 
 ## Status
 
-`v0.8.1` — Patch release. The entire public API (24 packages, all exported symbols) remains frozen; subsequent releases accept additive changes only. v0.8.1 fixes lifecycle concurrency and shutdown ordering, observability duration/route metrics, SQL OR grouping and transaction rollback, auth/CSRF/route/session safety issues, and migration advisory-lock cleanup, on top of the v0.8.0 security hardening pass (HTTP server limits, request ID validation, CSRF/body limits, session user reloading via `auth.WithUserLoader`, opt-in `web.SecurityHeaders`, SQL rebind parser hardening, DSN error redaction) and `gosec`/`govulncheck` gates on top of v0.7 contract, compatibility, and CI quality gates.
+`v0.8.2` — Patch release. The entire public API (24 packages, all exported symbols) remains frozen; subsequent releases accept additive changes only. v0.8.2 fixes queue lease fencing and worker cancellation semantics, outbox duplicate delivery/backoff handling, migration preflight/read-only status/Down drift, and ORM relation/preload/soft-delete/hook reliability, on top of the v0.8.1 lifecycle, observability, SQL/transaction, auth/CSRF/session fixes and the v0.8.0 security hardening pass (HTTP server limits, request ID validation, CSRF/body limits, session user reloading via `auth.WithUserLoader`, opt-in `web.SecurityHeaders`, SQL rebind parser hardening, DSN error redaction) and `gosec`/`govulncheck` gates on top of v0.7 contract, compatibility, and CI quality gates.
 
 Implemented:
 

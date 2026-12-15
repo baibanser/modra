@@ -6,6 +6,52 @@ All notable changes to Modra are documented in this file. The format follows
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-15
+
+Patch release focused on queue, outbox, migration, and ORM reliability.
+Public API signatures remain compatible with `v0.8.1`.
+
+### Added
+
+- `queue/postgres.Migrations()` migration `002_add_job_lease_fencing` adds
+  `worker_id`, `lease_token`, and a lease lookup index for existing databases.
+- `queue/outbox.Migrations()` migration `002_add_outbox_relay_state` adds
+  claim/backoff columns and indexes for existing databases.
+
+### Fixed
+
+- PostgreSQL queue reservations compute leases from the database clock using
+  `max(configured lease, job timeout + 30s)`, preventing long-running jobs from
+  being reclaimed after the default 30s lease.
+- Queue lease fencing: stale workers can no longer Ack, Retry, DeadLetter, or
+  Release a job reclaimed by another worker; terminal transitions use the
+  per-reservation lease token.
+- Worker passes a deep copy of the job to handlers, recovers handler panics as
+  errors, does not cancel in-flight handlers on unrelated worker errors, and
+  only Releases jobs on shutdown cancellation (business errors still count as
+  attempts).
+- Outbox relays claim rows in a short transaction, publish outside it, then
+  mark rows individually; rows without an idempotency key use the outbox row ID
+  so duplicate relays converge to a single job.
+- Outbox failures now record exponential backoff, cap retries, stop poisoning
+  normal rows, keep `Run` alive across transient publish errors, and clean up
+  published rows in bounded batches.
+- Migration `Up` validates all sources/migrations (including Down checksums and
+  duplicate keys) before applying anything.
+- Migration `Status` is read-only (no advisory lock/DDL), works on fresh or
+  legacy version tables, and CLI status reports Down checksum drift; version
+  table names support `schema.table`.
+- ORM preloading normalizes pointer/interface keys and time values, relation
+  tables honour child `TableName()`, and default `localKey` resolves after the
+  final primary key is known.
+- Soft-deleted ORM rows cannot be updated with `Save`; soft delete advances
+  `updated_at`; `Delete(ctx, id)` runs delete hooks for hook models.
+- ORM `Create`/`Save`/`Delete` writes run in a transaction when bound to a
+  database so failing After hooks roll back; timestamps are set before Before
+  hooks.
+- `examples/jobs` runs its deferred shutdown even on error exit; its test uses
+  a 30s lease instead of 30ns.
+
 ## [0.8.1] - 2026-12-15
 
 Patch release focused on lifecycle concurrency, security, and correctness
@@ -164,7 +210,8 @@ follow-ups are included.
 - Core runtime: `App` lifecycle, modules, config, routing, `web` context,
   middleware, and `testkit`.
 
-[Unreleased]: https://github.com/baibanser/modra/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/baibanser/modra/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/baibanser/modra/releases/tag/v0.8.2
 [0.8.1]: https://github.com/baibanser/modra/releases/tag/v0.8.1
 [0.8.0]: https://github.com/baibanser/modra/releases/tag/v0.8.0
 [0.7.0]: https://github.com/baibanser/modra/releases/tag/v0.7.0

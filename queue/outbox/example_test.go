@@ -9,5 +9,5 @@ import (
 func ExampleMigrations() {
 	migrations := outbox.Migrations()
 	fmt.Println(len(migrations), migrations[0].Name)
-	// Output: 1 001_create_modra_outbox
+	// Output: 2 001_create_modra_outbox
 }

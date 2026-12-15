@@ -3,9 +3,12 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/baibanser/modra/database"
@@ -16,11 +19,59 @@ import (
 // Driver stores queue jobs in PostgreSQL.
 type Driver struct {
 	db *database.DB
+
+	mu         sync.Mutex
+	leaseByJob map[*queue.Job]string
+	leaseByID  map[string]*queue.Job
 }
 
 // New creates a PostgreSQL queue driver over db.
 func New(db *database.DB) *Driver {
-	return &Driver{db: db}
+	return &Driver{
+		db:         db,
+		leaseByJob: make(map[*queue.Job]string),
+		leaseByID:  make(map[string]*queue.Job),
+	}
+}
+
+func (d *Driver) recordLease(job *queue.Job, token string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.leaseByJob == nil {
+		d.leaseByJob = make(map[*queue.Job]string)
+	}
+	if d.leaseByID == nil {
+		d.leaseByID = make(map[string]*queue.Job)
+	}
+	if old := d.leaseByID[job.ID]; old != nil && old != job {
+		delete(d.leaseByJob, old)
+	}
+	d.leaseByJob[job] = token
+	d.leaseByID[job.ID] = job
+}
+
+func (d *Driver) leaseToken(job *queue.Job) (string, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	token, ok := d.leaseByJob[job]
+	return token, ok
+}
+
+func (d *Driver) clearLease(job *queue.Job) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.leaseByJob, job)
+	if d.leaseByID[job.ID] == job {
+		delete(d.leaseByID, job.ID)
+	}
+}
+
+func newLeaseToken() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		return hex.EncodeToString(b[:])
+	}
+	return fmt.Sprintf("%d", time.Now().UnixNano())
 }
 
 var _ queue.Driver = (*Driver)(nil)
@@ -108,10 +159,18 @@ func (d *Driver) Reserve(ctx context.Context, queues []string, lease time.Durati
 	if lease <= 0 {
 		lease = queue.DefaultLease
 	}
-	lockedUntil := time.Now().Add(lease)
+	leaseMS := lease.Milliseconds()
+	if leaseMS < 1 {
+		leaseMS = 1
+	}
+	token := newLeaseToken()
 	const reserveSQL = `
 UPDATE modra_jobs
-SET status = 'reserved', locked_until = $2, attempts = attempts + 1
+SET status = 'reserved',
+    locked_until = now() + (GREATEST($2::bigint, timeout_ms + 30000) * interval '1 millisecond'),
+    attempts = attempts + 1,
+    worker_id = $3,
+    lease_token = $4
 WHERE id = (
   SELECT id FROM modra_jobs
   WHERE queue = ANY($1)
@@ -126,7 +185,7 @@ WHERE id = (
 RETURNING id, name, queue, payload, headers, attempts, max_attempts, timeout_ms,
           available_at, created_at, COALESCE(last_error, ''), COALESCE(idempotency_key, '')`
 
-	row := d.db.QueryRow(ctx, reserveSQL, queues, lockedUntil)
+	row := d.db.QueryRow(ctx, reserveSQL, queues, leaseMS, workerID, token)
 	job, err := scanJob(row)
 	if err != nil {
 		if errors.Is(err, database.ErrNoRows) {
@@ -134,51 +193,60 @@ RETURNING id, name, queue, payload, headers, attempts, max_attempts, timeout_ms,
 		}
 		return nil, fmt.Errorf("queue/postgres: reserve: %w", err)
 	}
+	d.recordLease(job, token)
 	return job, nil
+}
+
+func (d *Driver) updateLeased(ctx context.Context, job *queue.Job, sql string, args ...any) error {
+	if d == nil || d.db == nil || job == nil {
+		return nil
+	}
+	token, ok := d.leaseToken(job)
+	if !ok {
+		return fmt.Errorf("queue/postgres: lease lost for job %s", job.ID)
+	}
+	allArgs := append([]any{job.ID, token}, args...)
+	tag, err := d.db.Exec(ctx, sql, allArgs...)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		d.clearLease(job)
+		return fmt.Errorf("queue/postgres: lease lost for job %s", job.ID)
+	}
+	d.clearLease(job)
+	return nil
 }
 
 // Ack marks a reserved job as done.
 func (d *Driver) Ack(ctx context.Context, job *queue.Job) error {
-	if d == nil || d.db == nil || job == nil {
-		return nil
-	}
-	_, err := d.db.Exec(ctx,
-		`UPDATE modra_jobs SET status = 'done', finished_at = now(), locked_until = NULL WHERE id = $1 AND status = 'reserved'`,
-		job.ID)
-	return err
+	return d.updateLeased(ctx, job,
+		`UPDATE modra_jobs SET status = 'done', finished_at = now(), locked_until = NULL, worker_id = NULL, lease_token = NULL
+		 WHERE id = $1 AND status = 'reserved' AND lease_token = $2`)
 }
 
 // Retry schedules a reserved job for another attempt.
 func (d *Driver) Retry(ctx context.Context, job *queue.Job, availableAt time.Time, lastError string) error {
-	if d == nil || d.db == nil || job == nil {
-		return nil
-	}
-	_, err := d.db.Exec(ctx,
-		`UPDATE modra_jobs SET status = 'pending', available_at = $2, locked_until = NULL, last_error = $3 WHERE id = $1 AND status = 'reserved'`,
-		job.ID, availableAt, lastError)
-	return err
+	return d.updateLeased(ctx, job,
+		`UPDATE modra_jobs SET status = 'pending', available_at = $3, locked_until = NULL, last_error = $4, worker_id = NULL, lease_token = NULL
+		 WHERE id = $1 AND status = 'reserved' AND lease_token = $2`,
+		availableAt, lastError)
 }
 
 // DeadLetter marks a reserved job as permanently failed.
 func (d *Driver) DeadLetter(ctx context.Context, job *queue.Job, lastError string) error {
-	if d == nil || d.db == nil || job == nil {
-		return nil
-	}
-	_, err := d.db.Exec(ctx,
-		`UPDATE modra_jobs SET status = 'dead', locked_until = NULL, last_error = $2, finished_at = now() WHERE id = $1 AND status = 'reserved'`,
-		job.ID, lastError)
-	return err
+	return d.updateLeased(ctx, job,
+		`UPDATE modra_jobs SET status = 'dead', locked_until = NULL, last_error = $3, finished_at = now(), worker_id = NULL, lease_token = NULL
+		 WHERE id = $1 AND status = 'reserved' AND lease_token = $2`,
+		lastError)
 }
 
 // Release returns a reserved job to pending without consuming an attempt.
 func (d *Driver) Release(ctx context.Context, job *queue.Job) error {
-	if d == nil || d.db == nil || job == nil {
-		return nil
-	}
-	_, err := d.db.Exec(ctx,
-		`UPDATE modra_jobs SET status = 'pending', locked_until = NULL, attempts = GREATEST(attempts - 1, 0), available_at = now() WHERE id = $1 AND status = 'reserved'`,
-		job.ID)
-	return err
+	return d.updateLeased(ctx, job,
+		`UPDATE modra_jobs SET status = 'pending', locked_until = NULL, attempts = GREATEST(attempts - 1, 0),
+		 available_at = now(), worker_id = NULL, lease_token = NULL
+		 WHERE id = $1 AND status = 'reserved' AND lease_token = $2`)
 }
 
 // DeadLetters returns dead-lettered jobs, newest first.
@@ -245,6 +313,16 @@ CREATE INDEX modra_jobs_pending_idx ON modra_jobs (status, queue, available_at);
 CREATE UNIQUE INDEX modra_jobs_idempotency_idx ON modra_jobs (idempotency_key);`,
 			Down: `DROP TABLE modra_jobs`,
 		},
+		{
+			Name: "002_add_job_lease_fencing",
+			Up: `
+ALTER TABLE modra_jobs ADD COLUMN IF NOT EXISTS worker_id text;
+ALTER TABLE modra_jobs ADD COLUMN IF NOT EXISTS lease_token text;
+CREATE INDEX IF NOT EXISTS modra_jobs_lease_idx ON modra_jobs (status, locked_until);`,
+			Down: `DROP INDEX IF EXISTS modra_jobs_lease_idx;
+ALTER TABLE modra_jobs DROP COLUMN IF EXISTS lease_token;
+ALTER TABLE modra_jobs DROP COLUMN IF EXISTS worker_id;`,
+		},
 	}
 }
 
@@ -270,7 +348,9 @@ func scanJob(row scanner) (*queue.Job, error) {
 	job.Timeout = time.Duration(timeoutMS) * time.Millisecond
 	job.Headers = map[string]string{}
 	if len(headers) > 0 {
-		_ = json.Unmarshal(headers, &job.Headers)
+		if err := json.Unmarshal(headers, &job.Headers); err != nil {
+			return nil, fmt.Errorf("queue/postgres: decode headers: %w", err)
+		}
 	}
 	return &job, nil
 }

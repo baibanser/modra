@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/baibanser/modra/database"
 )
@@ -53,8 +54,8 @@ func loadHas(ctx context.Context, exec querier, ownerMeta, childMeta *meta, rel 
 	values := make([]any, 0, owners.Len())
 	for i := 0; i < owners.Len(); i++ {
 		value := fieldValue(owners.Index(i), localPath)
-		if !isZero(value) {
-			values = append(values, value)
+		if normalized, ok := relationValue(value); ok {
+			values = append(values, normalized)
 		}
 	}
 
@@ -73,7 +74,10 @@ func loadHas(ctx context.Context, exec querier, ownerMeta, childMeta *meta, rel 
 		owner := owners.Index(i)
 		value := fieldValue(owner, localPath)
 		field := owner.FieldByIndex(rel.fieldIndex)
-		matches := group[fmt.Sprint(value)]
+		var matches []reflect.Value
+		if key, ok := relationKey(value); ok {
+			matches = group[key]
+		}
 
 		switch rel.kind {
 		case relHasMany:
@@ -110,8 +114,8 @@ func loadBelongsTo(ctx context.Context, exec querier, ownerMeta, childMeta *meta
 	values := make([]any, 0, owners.Len())
 	for i := 0; i < owners.Len(); i++ {
 		value := fieldValue(owners.Index(i), foreignPath)
-		if !isZero(value) {
-			values = append(values, value)
+		if normalized, ok := relationValue(value); ok {
+			values = append(values, normalized)
 		}
 	}
 
@@ -126,7 +130,10 @@ func loadBelongsTo(ctx context.Context, exec querier, ownerMeta, childMeta *meta
 		owner := owners.Index(i)
 		value := fieldValue(owner, foreignPath)
 		field := owner.FieldByIndex(rel.fieldIndex)
-		matches := group[fmt.Sprint(value)]
+		var matches []reflect.Value
+		if key, ok := relationKey(value); ok {
+			matches = group[key]
+		}
 		if len(matches) == 0 {
 			field.Set(reflect.Zero(field.Type()))
 			continue
@@ -165,7 +172,10 @@ func groupBy(children reflect.Value, keyPath []int) map[string][]reflect.Value {
 			}
 			value = child.Elem()
 		}
-		key := fmt.Sprint(value.FieldByIndex(keyPath).Interface())
+		key, ok := relationKey(value.FieldByIndex(keyPath).Interface())
+		if !ok {
+			continue
+		}
 		group[key] = append(group[key], child)
 	}
 	return group
@@ -188,10 +198,32 @@ func setSingle(field reflect.Value, child reflect.Value) {
 	field.Set(child)
 }
 
-func isZero(v any) bool {
+func relationValue(v any) (any, bool) {
 	if v == nil {
-		return true
+		return nil, false
 	}
 	rv := reflect.ValueOf(v)
-	return rv.IsZero()
+	for rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface {
+		if rv.IsNil() {
+			return nil, false
+		}
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() {
+		return nil, false
+	}
+	return rv.Interface(), true
+}
+
+func relationKey(v any) (string, bool) {
+	normalized, ok := relationValue(v)
+	if !ok {
+		return "", false
+	}
+	rv := reflect.ValueOf(normalized)
+	if rv.Type() == timeType {
+		t, _ := normalized.(time.Time)
+		return "time:" + t.UTC().Format(time.RFC3339Nano), true
+	}
+	return fmt.Sprint(normalized), true
 }

@@ -73,12 +73,13 @@ func runStatus(ctx context.Context, runner *Runner, sources []Source, args []str
 		}
 	}
 
-	statuses, err := runner.Status(ctx, sources...)
+	details, err := runner.statusDetails(ctx, sources...)
 	if err != nil {
 		return err
 	}
-	entries := make([]statusEntry, 0, len(statuses))
-	for _, st := range statuses {
+	entries := make([]statusEntry, 0, len(details))
+	for _, detail := range details {
+		st := detail.Status
 		entry := statusEntry{
 			Module:   st.Module,
 			Name:     st.Name,
@@ -89,7 +90,8 @@ func runStatus(ctx context.Context, runner *Runner, sources []Source, args []str
 		}
 		if st.Applied {
 			entry.AppliedChecksum = st.AppliedChecksum
-			entry.Drift = st.AppliedChecksum != "" && st.AppliedChecksum != st.Checksum
+			upDrift := st.AppliedChecksum != "" && st.AppliedChecksum != st.Checksum
+			entry.Drift = upDrift || detail.DownDrift
 			if !st.AppliedAt.IsZero() {
 				entry.AppliedAt = st.AppliedAt.UTC().Format(time.RFC3339)
 			}

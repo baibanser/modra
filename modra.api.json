@@ -1,6 +1,6 @@
 {
   "schema": "modra.modules/v1",
-  "framework": "v0.8.1",
+  "framework": "v0.8.2",
   "modules": [],
   "api": {
     "packages": [
@@ -2413,7 +2413,7 @@
           {
             "name": "Driver",
             "kind": "type",
-            "signature": "type Driver struct {\n\tdb *database.DB\n}",
+            "signature": "type Driver struct {\n\tdb *database.DB\n\n\tmu         sync.Mutex\n\tleaseByJob map[*queue.Job]string\n\tleaseByID  map[string]*queue.Job\n}",
             "stability": "frozen"
           },
           {

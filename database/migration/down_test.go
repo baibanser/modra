@@ -283,6 +283,105 @@ func TestRunnerLegacyVersionTable(t *testing.T) {
 	}
 }
 
+func TestRunnerUpPreflightIsAtomic(t *testing.T) {
+	db := testkit.NewDB(t)
+	ctx := context.Background()
+	sources := []migration.Source{
+		{
+			Module: "app",
+			Migrations: []migration.Migration{
+				{Name: "001_first", Up: `create table preflight_first (id int)`, Down: `drop table preflight_first`},
+			},
+		},
+		{
+			Module: "app",
+			Migrations: []migration.Migration{
+				{Name: "002_bad", Up: ``},
+			},
+		},
+	}
+	err := migration.NewRunner(db).Up(ctx, sources...)
+	if err == nil || !strings.Contains(err.Error(), "empty Up") {
+		t.Fatalf("Up error = %v, want empty Up error", err)
+	}
+	if tableExists(t, db, "preflight_first") {
+		t.Fatal("preflight failure applied an earlier migration")
+	}
+}
+
+func TestRunnerStatusReadOnlyAndDownDrift(t *testing.T) {
+	db := testkit.NewDB(t)
+	ctx := context.Background()
+	source := migration.Source{Module: "app", Migrations: []migration.Migration{
+		{Name: "001_cli", Up: `create table read_only_posts (id int)`, Down: `drop table read_only_posts`},
+	}}
+	runner := migration.NewRunner(db)
+	statuses, err := runner.Status(ctx, source)
+	if err != nil {
+		t.Fatalf("Status on fresh db: %v", err)
+	}
+	if len(statuses) != 1 || statuses[0].Applied {
+		t.Fatalf("fresh statuses = %#v", statuses)
+	}
+	if tableExists(t, db, "modra_migrations") {
+		t.Fatal("Status created the version table")
+	}
+	if err := runner.Up(ctx, source); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+
+	changed := migration.Source{Module: "app", Migrations: []migration.Migration{
+		{Name: "001_cli", Up: `create table read_only_posts (id int)`, Down: `drop table read_only_posts cascade`},
+	}}
+	var out bytes.Buffer
+	if err := migration.RunCLI(ctx, db, []migration.Source{changed}, []string{"status", "--json"}, &out); err != nil {
+		t.Fatalf("status CLI: %v", err)
+	}
+	var entries []cliStatus
+	if err := json.Unmarshal(out.Bytes(), &entries); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if len(entries) != 1 || !entries[0].Drift {
+		t.Fatalf("down drift entries = %#v", entries)
+	}
+	if err := runner.Up(ctx, changed); err == nil || !strings.Contains(err.Error(), "down checksum changed") {
+		t.Fatalf("Up with changed Down err = %v, want down checksum changed", err)
+	}
+}
+
+func TestRunnerSchemaQualifiedVersionTable(t *testing.T) {
+	db := testkit.NewDB(t)
+	ctx := context.Background()
+	const schemaName = "mig_qualified_test"
+	if _, err := db.Exec(ctx, `DROP SCHEMA IF EXISTS `+schemaName+` CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `CREATE SCHEMA `+schemaName); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.Exec(context.Background(), `DROP SCHEMA IF EXISTS `+schemaName+` CASCADE`)
+	})
+	runner := migration.NewRunner(db)
+	runner.Table = schemaName + ".modra_migrations"
+	source := migration.Source{Module: "app", Migrations: []migration.Migration{
+		{Name: "001_schema", Up: `create table schema_qualified_posts (id int)`, Down: `drop table schema_qualified_posts`},
+	}}
+	if err := runner.Up(ctx, source); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if !tableExists(t, db, schemaName+".modra_migrations") {
+		t.Fatal("schema-qualified version table missing")
+	}
+	statuses, err := runner.Status(ctx, source)
+	if err != nil || len(statuses) != 1 || !statuses[0].Applied {
+		t.Fatalf("Status = %#v, %v", statuses, err)
+	}
+	if err := runner.Down(ctx, 0, source); err != nil {
+		t.Fatalf("Down: %v", err)
+	}
+}
+
 func TestRunnerLockTimeout(t *testing.T) {
 	db := testkit.NewDB(t)
 	ctx := context.Background()

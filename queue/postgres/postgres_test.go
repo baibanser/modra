@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -119,6 +120,114 @@ func TestLeaseRecovery(t *testing.T) {
 		t.Fatalf("reclaimed = %#v", reclaimed)
 	}
 	if err := driver.Ack(ctx, reclaimed); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReserveLeaseCoversTimeout(t *testing.T) {
+	ctx := context.Background()
+	db, driver, q := setupQueue(t)
+	id, err := q.Enqueue(ctx, "long", nil, queue.WithTimeout(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := driver.Reserve(ctx, []string{"default"}, 30*time.Second, "w1")
+	if err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if job.ID != id {
+		t.Fatalf("reserved id = %q, want %q", job.ID, id)
+	}
+	var lockedUntil time.Time
+	var workerID string
+	if err := db.QueryRow(ctx, `SELECT locked_until, worker_id FROM modra_jobs WHERE id = $1`, id).Scan(&lockedUntil, &workerID); err != nil {
+		t.Fatal(err)
+	}
+	if lockedUntil.Before(time.Now().Add(9 * time.Minute)) {
+		t.Fatalf("locked_until = %v, want lease covering timeout", lockedUntil)
+	}
+	if workerID != "w1" {
+		t.Fatalf("worker_id = %q, want w1", workerID)
+	}
+	if err := driver.Ack(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLeaseFencingRejectsStaleOwner(t *testing.T) {
+	ctx := context.Background()
+	db, driver, q := setupQueue(t)
+	id, err := q.Enqueue(ctx, "fenced", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := driver.Reserve(ctx, []string{"default"}, time.Minute, "w1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE modra_jobs SET locked_until = now() - interval '1 second' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	second, err := driver.Reserve(ctx, []string{"default"}, time.Minute, "w2")
+	if err != nil {
+		t.Fatalf("reserve w2: %v", err)
+	}
+	if second.ID != id || second.Attempts != 2 {
+		t.Fatalf("second = %#v", second)
+	}
+	if err := driver.Ack(ctx, first); err == nil || !strings.Contains(err.Error(), "lease lost") {
+		t.Fatalf("stale Ack err = %v, want lease lost", err)
+	}
+	if err := driver.Retry(ctx, first, time.Now(), "stale"); err == nil || !strings.Contains(err.Error(), "lease lost") {
+		t.Fatalf("stale Retry err = %v, want lease lost", err)
+	}
+	if err := driver.DeadLetter(ctx, first, "stale"); err == nil || !strings.Contains(err.Error(), "lease lost") {
+		t.Fatalf("stale DeadLetter err = %v, want lease lost", err)
+	}
+	if err := driver.Release(ctx, first); err == nil || !strings.Contains(err.Error(), "lease lost") {
+		t.Fatalf("stale Release err = %v, want lease lost", err)
+	}
+	var status string
+	var attempts int
+	if err := db.QueryRow(ctx, `SELECT status, attempts FROM modra_jobs WHERE id = $1`, id).Scan(&status, &attempts); err != nil {
+		t.Fatal(err)
+	}
+	if status != "reserved" || attempts != 2 {
+		t.Fatalf("state after stale calls = %q attempts=%d", status, attempts)
+	}
+	if err := driver.Ack(ctx, second); err != nil {
+		t.Fatalf("new owner Ack: %v", err)
+	}
+	if err := db.QueryRow(ctx, `SELECT status FROM modra_jobs WHERE id = $1`, id).Scan(&status); err != nil || status != "done" {
+		t.Fatalf("final status = %q, %v", status, err)
+	}
+}
+
+func TestMigrationsUpgradeFromV001(t *testing.T) {
+	ctx := context.Background()
+	db := testkit.NewDB(t)
+	runner := migration.NewRunner(db)
+	migrations := postgres.Migrations()
+	if len(migrations) < 2 {
+		t.Fatalf("Migrations() returned %d entries, want >= 2", len(migrations))
+	}
+	if err := runner.Up(ctx, migration.Source{Module: "queue", Migrations: migrations[:1]}); err != nil {
+		t.Fatalf("apply 001: %v", err)
+	}
+	if err := runner.Up(ctx, migration.Source{Module: "queue", Migrations: migrations}); err != nil {
+		t.Fatalf("upgrade to latest: %v", err)
+	}
+	driver := postgres.New(db)
+	q := queue.New(driver)
+	id, err := q.Enqueue(ctx, "after-upgrade", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := driver.Reserve(ctx, []string{"default"}, time.Minute, "w1")
+	if err != nil || job.ID != id {
+		t.Fatalf("reserve after upgrade = %#v, %v", job, err)
+	}
+	if err := driver.Ack(ctx, job); err != nil {
 		t.Fatal(err)
 	}
 }

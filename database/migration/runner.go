@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -48,7 +49,18 @@ func (r *Runner) table() string {
 	if name == "" {
 		name = defaultTable
 	}
+	if parts := strings.Split(name, "."); len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+		return pgx.Identifier{parts[0], parts[1]}.Sanitize()
+	}
 	return pgx.Identifier{name}.Sanitize()
+}
+
+type pendingMigration struct {
+	module  string
+	m       Migration
+	key     string
+	upSum   string
+	downSum string
 }
 
 // Up applies all pending migrations in source order.
@@ -59,7 +71,8 @@ func (r *Runner) Up(ctx context.Context, sources ...Source) error {
 			return err
 		}
 
-		batch := maxBatch + 1
+		var pending []pendingMigration
+		seen := make(map[string]bool)
 		for _, source := range sources {
 			if source.Module == "" {
 				return errors.New("migration: empty module name")
@@ -72,6 +85,10 @@ func (r *Runner) Up(ctx context.Context, sources ...Source) error {
 					return fmt.Errorf("migration: %s/%s has empty Up SQL", source.Module, m.Name)
 				}
 				key := source.Module + "/" + m.Name
+				if seen[key] {
+					return fmt.Errorf("migration: duplicate migration %s", key)
+				}
+				seen[key] = true
 				sum := checksum(m.Up)
 				downSum := checksum(m.Down)
 				if existing, ok := applied[key]; ok {
@@ -81,18 +98,25 @@ func (r *Runner) Up(ctx context.Context, sources ...Source) error {
 					if existing.Checksum != sum {
 						return fmt.Errorf("migration: %s checksum changed", key)
 					}
+					if existing.DownChecksum != "" && existing.DownChecksum != downSum {
+						return fmt.Errorf("migration: %s down checksum changed", key)
+					}
 					continue
 				}
-				if err := r.apply(ctx, conn, source.Module, m, sum, downSum, batch); err != nil {
-					return err
-				}
-				applied[key] = appliedMigration{
-					Module:       source.Module,
-					Name:         m.Name,
-					Checksum:     sum,
-					DownChecksum: downSum,
-					Batch:        batch,
-				}
+				pending = append(pending, pendingMigration{
+					module:  source.Module,
+					m:       m,
+					key:     key,
+					upSum:   sum,
+					downSum: downSum,
+				})
+			}
+		}
+
+		batch := maxBatch + 1
+		for _, p := range pending {
+			if err := r.apply(ctx, conn, p.module, p.m, p.upSum, p.downSum, batch); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -104,6 +128,7 @@ func (r *Runner) Up(ctx context.Context, sources ...Source) error {
 func (r *Runner) Down(ctx context.Context, step int, sources ...Source) error {
 	return r.withLock(ctx, func(conn *pgxpool.Conn) error {
 		lookup := make(map[string]Migration)
+		seen := make(map[string]bool)
 		for _, source := range sources {
 			if source.Module == "" {
 				return errors.New("migration: empty module name")
@@ -112,7 +137,12 @@ func (r *Runner) Down(ctx context.Context, step int, sources ...Source) error {
 				if m.Name == "" {
 					return fmt.Errorf("migration: %s has empty migration name", source.Module)
 				}
-				lookup[source.Module+"/"+m.Name] = m
+				key := source.Module + "/" + m.Name
+				if seen[key] {
+					return fmt.Errorf("migration: duplicate migration %s", key)
+				}
+				seen[key] = true
+				lookup[key] = m
 			}
 		}
 
@@ -165,38 +195,78 @@ func (r *Runner) Down(ctx context.Context, step int, sources ...Source) error {
 	})
 }
 
+type statusDetail struct {
+	Status    Status
+	DownDrift bool
+}
+
 // Status returns the applied/pending state for the given sources.
 func (r *Runner) Status(ctx context.Context, sources ...Source) ([]Status, error) {
-	var out []Status
-	err := r.withLock(ctx, func(conn *pgxpool.Conn) error {
-		applied, _, _, err := r.loadApplied(ctx, conn)
-		if err != nil {
-			return err
-		}
-		for _, source := range sources {
-			for _, m := range source.Migrations {
-				key := source.Module + "/" + m.Name
-				st := Status{
-					Module:   source.Module,
-					Name:     m.Name,
-					Checksum: checksum(m.Up),
-				}
-				if a, ok := applied[key]; ok {
-					st.Applied = true
-					st.Dirty = a.Dirty
-					st.AppliedChecksum = a.Checksum
-					st.Batch = a.Batch
-					st.AppliedAt = a.AppliedAt
-				}
-				out = append(out, st)
-			}
-		}
-		return nil
-	})
+	details, err := r.statusDetails(ctx, sources...)
 	if err != nil {
 		return nil, err
 	}
+	if len(details) == 0 {
+		return nil, nil
+	}
+	out := make([]Status, len(details))
+	for i, detail := range details {
+		out[i] = detail.Status
+	}
 	return out, nil
+}
+
+func (r *Runner) statusDetails(ctx context.Context, sources ...Source) ([]statusDetail, error) {
+	if r == nil || r.DB == nil {
+		return nil, errors.New("migration: nil database")
+	}
+	conn, err := r.DB.Pgx().Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("migration: acquire connection: %w", err)
+	}
+	defer conn.Release()
+
+	applied, err := r.loadAppliedReadOnly(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	var out []statusDetail
+	for _, source := range sources {
+		for _, m := range source.Migrations {
+			key := source.Module + "/" + m.Name
+			st := Status{
+				Module:   source.Module,
+				Name:     m.Name,
+				Checksum: checksum(m.Up),
+			}
+			downDrift := false
+			if a, ok := applied[key]; ok {
+				st.Applied = true
+				st.Dirty = a.Dirty
+				st.AppliedChecksum = a.Checksum
+				st.Batch = a.Batch
+				st.AppliedAt = a.AppliedAt
+				downDrift = a.DownChecksum != "" && a.DownChecksum != checksum(m.Down)
+			}
+			out = append(out, statusDetail{Status: st, DownDrift: downDrift})
+		}
+	}
+	return out, nil
+}
+
+func (r *Runner) loadAppliedReadOnly(ctx context.Context, conn *pgxpool.Conn) (map[string]appliedMigration, error) {
+	var exists bool
+	if err := conn.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, r.table()).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("migration: check version table: %w", err)
+	}
+	if !exists {
+		return make(map[string]appliedMigration), nil
+	}
+	applied, _, _, err := r.loadApplied(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	return applied, nil
 }
 
 func (r *Runner) withLock(ctx context.Context, fn func(*pgxpool.Conn) error) error {
@@ -276,7 +346,12 @@ CREATE TABLE IF NOT EXISTS %s (
 
 func (r *Runner) loadApplied(ctx context.Context, conn *pgxpool.Conn) (map[string]appliedMigration, []appliedMigration, int, error) {
 	rows, err := conn.Query(ctx, fmt.Sprintf(
-		`SELECT id, module, name, checksum, COALESCE(down_checksum, ''), batch, applied_at, dirty FROM %s`,
+		`SELECT COALESCE((to_jsonb(t)->>'id')::bigint, 0),
+		        t.module, t.name, t.checksum,
+		        COALESCE(to_jsonb(t)->>'down_checksum', ''),
+		        t.batch, t.applied_at,
+		        COALESCE((to_jsonb(t)->>'dirty')::boolean, false)
+		 FROM %s t`,
 		r.table(),
 	))
 	if err != nil {

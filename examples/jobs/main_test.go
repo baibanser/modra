@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/baibanser/modra"
 	"github.com/baibanser/modra/testkit"
@@ -37,7 +38,7 @@ func TestJobsExampleFlow(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM jobs_notes WHERE message = 'hello'`).Scan(&notes); err != nil || notes != 1 {
 		t.Fatalf("notes = %d, %v", notes, err)
 	}
-	if _, err := svc.queue.Driver().Reserve(ctx, []string{"default"}, 30, "check"); err == nil {
+	if _, err := svc.queue.Driver().Reserve(ctx, []string{"default"}, 30*time.Second, "check"); err == nil {
 		t.Fatal("job should not be in queue before relay")
 	}
 

@@ -50,6 +50,21 @@ type metaMissingLocal struct {
 	Tags []metaNoPK `db:"-" orm:"hasMany;table=tags;foreignKey=article_id;localKey=missing"`
 }
 
+type metaRelChild struct {
+	ID        int64  `db:"id"`
+	ParentKey string `db:"parent_key"`
+}
+
+type metaRelBeforePK struct {
+	Children []metaRelChild `db:"-" orm:"hasMany;foreignKey=parent_key"`
+	Key      string         `db:"key" orm:"primaryKey"`
+}
+
+type metaRelDefaultTable struct {
+	ID       int64         `db:"id"`
+	Articles []metaArticle `db:"-" orm:"hasMany;foreignKey=id"`
+}
+
 func TestSnake(t *testing.T) {
 	cases := map[string]string{
 		"UserID":     "user_id",
@@ -152,6 +167,29 @@ func TestMetaMissingRelationKey(t *testing.T) {
 	_, err := metaForType(reflect.TypeOf(metaMissingLocal{}))
 	if !errors.Is(err, ErrInvalidModel) {
 		t.Fatalf("err = %v, want ErrInvalidModel", err)
+	}
+}
+
+func TestMetaRelationDefaults(t *testing.T) {
+	m, err := metaForType(reflect.TypeOf(metaRelBeforePK{}))
+	if err != nil {
+		t.Fatalf("metaForType: %v", err)
+	}
+	if m.primaryKey != "key" {
+		t.Fatalf("primaryKey = %q, want key", m.primaryKey)
+	}
+	rel := m.relations["Children"]
+	if rel == nil || rel.localKey != "key" {
+		t.Fatalf("relation default localKey = %#v, want key", rel)
+	}
+
+	parent, err := metaForType(reflect.TypeOf(metaRelDefaultTable{}))
+	if err != nil {
+		t.Fatalf("metaForType default table: %v", err)
+	}
+	articles := parent.relations["Articles"]
+	if articles == nil || articles.table != "articles" {
+		t.Fatalf("relation default table = %#v, want articles", articles)
 	}
 }
 

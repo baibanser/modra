@@ -72,3 +72,59 @@ func TestPreloadBatchesQueries(t *testing.T) {
 		t.Fatalf("users = %#v", users)
 	}
 }
+
+type ptrAuthor struct {
+	ID    int64     `db:"id"`
+	Name  string    `db:"name"`
+	Posts []ptrPost `db:"-" orm:"hasMany;foreignKey=author_id"`
+}
+
+func (*ptrAuthor) TableName() string { return "ptr_authors" }
+
+type ptrPost struct {
+	ID       int64      `db:"id"`
+	AuthorID *int64     `db:"author_id"`
+	Title    string     `db:"title"`
+	Author   *ptrAuthor `db:"-" orm:"belongsTo;foreignKey=author_id"`
+}
+
+func (*ptrPost) TableName() string { return "ptr_posts" }
+
+func TestPreloadPointerForeignKeyAndDefaultTable(t *testing.T) {
+	db := testkit.NewDB(t)
+	ctx := context.Background()
+	for _, stmt := range []string{
+		`create table ptr_authors (id bigserial primary key, name text not null)`,
+		`create table ptr_posts (id bigserial primary key, author_id bigint not null, title text not null)`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatalf("exec: %v", err)
+		}
+	}
+	var authorID int64
+	if err := db.QueryRow(ctx, `insert into ptr_authors (name) values ('alice') returning id`).Scan(&authorID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `insert into ptr_posts (author_id, title) values ($1, 'post')`, authorID); err != nil {
+		t.Fatal(err)
+	}
+
+	authors, err := NewModel[ptrAuthor](db).Query().With("Posts").Get(ctx)
+	if err != nil {
+		t.Fatalf("preload posts: %v", err)
+	}
+	if len(authors) != 1 || len(authors[0].Posts) != 1 || authors[0].Posts[0].Title != "post" {
+		t.Fatalf("authors = %#v", authors)
+	}
+
+	posts, err := NewModel[ptrPost](db).Query().With("Author").Get(ctx)
+	if err != nil {
+		t.Fatalf("preload author: %v", err)
+	}
+	if len(posts) != 1 || posts[0].AuthorID == nil || *posts[0].AuthorID != authorID {
+		t.Fatalf("posts = %#v", posts)
+	}
+	if posts[0].Author == nil || posts[0].Author.ID != authorID || posts[0].Author.Name != "alice" {
+		t.Fatalf("post author = %#v", posts[0].Author)
+	}
+}

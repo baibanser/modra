@@ -109,7 +109,13 @@ type outboxRow struct {
 	MaxAttempts    int
 	TimeoutMS      int64
 	AvailableAt    time.Time
+	Attempts       int
 }
+
+const (
+	maxRelayAttempts = 5
+	cleanupBatchSize = 1000
+)
 
 // RelayOnce claims up to limit unpublished outbox rows with SKIP LOCKED and
 // publishes them to the Queue. Failed rows remain unpublished for the next run.
@@ -117,47 +123,16 @@ func (o *Outbox) RelayOnce(ctx context.Context, limit int) (int, error) {
 	if o == nil || o.db == nil || o.queue == nil {
 		return 0, errors.New("queue/outbox: nil database or queue")
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if limit <= 0 {
 		limit = 100
 	}
-	tx, err := o.db.Begin(ctx)
+	pending, err := o.claim(ctx, limit)
 	if err != nil {
-		return 0, fmt.Errorf("queue/outbox: begin relay: %w", err)
+		return 0, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	rows, err := tx.Query(ctx, `
-SELECT id, name, queue, payload, headers, COALESCE(idempotency_key, ''), max_attempts, timeout_ms, available_at
-FROM modra_outbox
-WHERE published_at IS NULL
-ORDER BY created_at, id
-FOR UPDATE SKIP LOCKED
-LIMIT $1`, limit)
-	if err != nil {
-		return 0, fmt.Errorf("queue/outbox: select pending: %w", err)
-	}
-	var pending []outboxRow
-	for rows.Next() {
-		var (
-			row         outboxRow
-			headerBytes []byte
-		)
-		if err := rows.Scan(&row.ID, &row.Name, &row.Queue, &row.Payload, &headerBytes,
-			&row.IdempotencyKey, &row.MaxAttempts, &row.TimeoutMS, &row.AvailableAt); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("queue/outbox: scan pending: %w", err)
-		}
-		row.Headers = map[string]string{}
-		if len(headerBytes) > 0 {
-			_ = json.Unmarshal(headerBytes, &row.Headers)
-		}
-		pending = append(pending, row)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return 0, fmt.Errorf("queue/outbox: iterate pending: %w", err)
-	}
-	rows.Close()
 
 	published := 0
 	var errs []error
@@ -170,54 +145,154 @@ LIMIT $1`, limit)
 		if delay < 0 {
 			delay = 0
 		}
+		idemKey := row.IdempotencyKey
+		if idemKey == "" {
+			idemKey = row.ID
+		}
 		opts := []queue.EnqueueOption{
 			queue.WithQueue(row.Queue),
 			queue.WithDelay(delay),
 			queue.WithMaxAttempts(row.MaxAttempts),
 			queue.WithTimeout(time.Duration(row.TimeoutMS) * time.Millisecond),
 			queue.WithHeaders(row.Headers),
-		}
-		if row.IdempotencyKey != "" {
-			opts = append(opts, queue.WithIdempotencyKey(row.IdempotencyKey))
+			queue.WithIdempotencyKey(idemKey),
 		}
 		if _, err := o.queue.Enqueue(enqueueCtx, row.Name, row.Payload, opts...); err != nil {
-			if _, updateErr := tx.Exec(ctx,
-				`UPDATE modra_outbox SET attempts = attempts + 1, last_error = $2 WHERE id = $1`,
-				row.ID, err.Error()); updateErr != nil {
+			if updateErr := o.markFailed(ctx, row, err); updateErr != nil {
 				errs = append(errs, updateErr)
 			}
 			errs = append(errs, fmt.Errorf("queue/outbox: publish %s: %w", row.ID, err))
 			continue
 		}
-		if _, err := tx.Exec(ctx,
-			`UPDATE modra_outbox SET published_at = now(), attempts = attempts + 1, last_error = NULL WHERE id = $1`,
-			row.ID); err != nil {
-			errs = append(errs, fmt.Errorf("queue/outbox: mark published %s: %w", row.ID, err))
+		if err := o.markPublished(ctx, row.ID); err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		published++
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("queue/outbox: commit relay: %w", err)
-	}
 	return published, errors.Join(errs...)
 }
 
-// Run repeatedly calls RelayOnce until ctx is canceled. It returns nil after a
-// graceful context cancel.
+func (o *Outbox) claim(ctx context.Context, limit int) ([]outboxRow, error) {
+	tx, err := o.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("queue/outbox: begin claim: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	rows, err := tx.Query(ctx, `
+WITH claimed AS (
+  SELECT id FROM modra_outbox
+  WHERE published_at IS NULL
+    AND attempts < $2
+    AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+    AND (claimed_until IS NULL OR claimed_until <= now())
+  ORDER BY created_at, id
+  FOR UPDATE SKIP LOCKED
+  LIMIT $1
+)
+UPDATE modra_outbox o
+SET claimed_until = now() + interval '60 seconds'
+FROM claimed c
+WHERE o.id = c.id
+RETURNING o.id, o.name, o.queue, o.payload, o.headers, COALESCE(o.idempotency_key, ''),
+          o.max_attempts, o.timeout_ms, o.available_at, o.attempts`, limit, maxRelayAttempts)
+	if err != nil {
+		return nil, fmt.Errorf("queue/outbox: claim pending: %w", err)
+	}
+	var pending []outboxRow
+	for rows.Next() {
+		var (
+			row         outboxRow
+			headerBytes []byte
+		)
+		if err := rows.Scan(&row.ID, &row.Name, &row.Queue, &row.Payload, &headerBytes,
+			&row.IdempotencyKey, &row.MaxAttempts, &row.TimeoutMS, &row.AvailableAt, &row.Attempts); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("queue/outbox: scan claimed row: %w", err)
+		}
+		row.Headers = map[string]string{}
+		if len(headerBytes) > 0 {
+			if err := json.Unmarshal(headerBytes, &row.Headers); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("queue/outbox: decode headers for %s: %w", row.ID, err)
+			}
+		}
+		pending = append(pending, row)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("queue/outbox: iterate claimed rows: %w", err)
+	}
+	rows.Close()
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("queue/outbox: commit claim: %w", err)
+	}
+	return pending, nil
+}
+
+func (o *Outbox) markPublished(ctx context.Context, id string) error {
+	tag, err := o.db.Exec(ctx,
+		`UPDATE modra_outbox
+		 SET published_at = now(), attempts = attempts + 1, last_error = NULL, claimed_until = NULL
+		 WHERE id = $1 AND published_at IS NULL`, id)
+	if err != nil {
+		return fmt.Errorf("queue/outbox: mark published %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("queue/outbox: mark published %s: row missing or already published", id)
+	}
+	return nil
+}
+
+func (o *Outbox) markFailed(ctx context.Context, row outboxRow, publishErr error) error {
+	delay := relayRetryDelay(row.Attempts)
+	tag, err := o.db.Exec(ctx,
+		`UPDATE modra_outbox
+		 SET attempts = attempts + 1, last_error = $2, claimed_until = NULL,
+		     next_attempt_at = now() + ($3::bigint * interval '1 second')
+		 WHERE id = $1 AND published_at IS NULL`,
+		row.ID, publishErr.Error(), int64(delay.Seconds()))
+	if err != nil {
+		return fmt.Errorf("queue/outbox: mark failed %s: %w", row.ID, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("queue/outbox: mark failed %s: row missing or already published", row.ID)
+	}
+	return nil
+}
+
+func relayRetryDelay(attempts int) time.Duration {
+	if attempts < 0 {
+		attempts = 0
+	}
+	delay := time.Second
+	for i := 0; i < attempts; i++ {
+		delay *= 2
+		if delay >= 5*time.Minute {
+			return 5 * time.Minute
+		}
+	}
+	return delay
+}
+
+// Run repeatedly calls RelayOnce until ctx is canceled. Per-batch publish errors
+// are retried on the next interval; it returns nil after a graceful context
+// cancel.
 func (o *Outbox) Run(ctx context.Context) error {
 	if o == nil {
 		return errors.New("queue/outbox: nil outbox")
+	}
+	if o.db == nil || o.queue == nil {
+		return errors.New("queue/outbox: nil database or queue")
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	for {
-		if _, err := o.RelayOnce(ctx, 100); err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
+		_, _ = o.RelayOnce(ctx, 100)
+		if ctx.Err() != nil {
+			return nil
 		}
 		timer := time.NewTimer(o.interval)
 		select {
@@ -229,17 +304,37 @@ func (o *Outbox) Run(ctx context.Context) error {
 	}
 }
 
-// Cleanup deletes published outbox rows older than before.
+// Cleanup deletes published outbox rows older than before in bounded batches.
 func (o *Outbox) Cleanup(ctx context.Context, before time.Time) (int64, error) {
 	if o == nil || o.db == nil {
 		return 0, errors.New("queue/outbox: nil database")
 	}
-	tag, err := o.db.Exec(ctx,
-		`DELETE FROM modra_outbox WHERE published_at IS NOT NULL AND published_at < $1`, before)
-	if err != nil {
-		return 0, fmt.Errorf("queue/outbox: cleanup: %w", err)
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	return tag.RowsAffected(), nil
+	var total int64
+	for {
+		tag, err := o.db.Exec(ctx, `
+WITH doomed AS (
+  SELECT id FROM modra_outbox
+  WHERE published_at IS NOT NULL AND published_at < $1
+  LIMIT $2
+)
+DELETE FROM modra_outbox o
+USING doomed d
+WHERE o.id = d.id`, before, cleanupBatchSize)
+		if err != nil {
+			return total, fmt.Errorf("queue/outbox: cleanup: %w", err)
+		}
+		deleted := tag.RowsAffected()
+		total += deleted
+		if deleted < cleanupBatchSize {
+			return total, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+	}
 }
 
 // Migrations returns the outbox table migration. Register it in a module's
@@ -266,6 +361,18 @@ CREATE TABLE modra_outbox (
 );
 CREATE INDEX modra_outbox_pending_idx ON modra_outbox (created_at, id) WHERE published_at IS NULL;`,
 			Down: `DROP TABLE modra_outbox`,
+		},
+		{
+			Name: "002_add_outbox_relay_state",
+			Up: `
+ALTER TABLE modra_outbox ADD COLUMN IF NOT EXISTS claimed_until timestamptz;
+ALTER TABLE modra_outbox ADD COLUMN IF NOT EXISTS next_attempt_at timestamptz;
+CREATE INDEX IF NOT EXISTS modra_outbox_published_idx ON modra_outbox (published_at);
+CREATE INDEX IF NOT EXISTS modra_outbox_claim_idx ON modra_outbox (next_attempt_at, created_at, id) WHERE published_at IS NULL;`,
+			Down: `DROP INDEX IF EXISTS modra_outbox_claim_idx;
+DROP INDEX IF EXISTS modra_outbox_published_idx;
+ALTER TABLE modra_outbox DROP COLUMN IF EXISTS next_attempt_at;
+ALTER TABLE modra_outbox DROP COLUMN IF EXISTS claimed_until;`,
 		},
 	}
 }
