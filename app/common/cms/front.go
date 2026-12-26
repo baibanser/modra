@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 	"github.com/microcosm-cc/bluemonday"
@@ -490,7 +491,7 @@ func (s *Service) PublicArchives(ctx context.Context, q FrontArchiveQuery) (*Fro
 	countSQL := `SELECT count(*)::bigint FROM "cms_archives" a` + where
 	rows, err := s.DB.Query(ctx, countSQL, *argsPtr...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询内容总数失败")
+		return nil, dberr.Wrap(err, "查询内容总数失败")
 	}
 	var total int64
 	if rows.Next() {
@@ -498,7 +499,7 @@ func (s *Service) PublicArchives(ctx context.Context, q FrontArchiveQuery) (*Fro
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询内容总数失败")
+		return nil, dberr.Wrap(err, "查询内容总数失败")
 	}
 	if total == 0 {
 		return &FrontArchivePage{Total: 0, Page: page, Limit: limit, Rows: []FrontArchiveCard{}}, nil
@@ -535,7 +536,7 @@ func (s *Service) PublicArchives(ctx context.Context, q FrontArchiveQuery) (*Fro
 		` ORDER BY ` + orderExpr + ` LIMIT ` + limitPH + ` OFFSET ` + offsetPH
 	raw, err := database.QueryAs[frontArchiveRow](ctx, s.DB, listSQL, listArgs...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询内容失败")
+		return nil, dberr.Wrap(err, "查询内容失败")
 	}
 	cards := make([]FrontArchiveCard, 0, len(raw))
 	for _, r := range raw {
@@ -611,7 +612,7 @@ func (s *Service) PublicArchive(ctx context.Context, id int64) (*FrontArchiveDet
 		AND (a."publishtime" IS NULL OR a."publishtime" <= now())`
 	rows, err := database.QueryAs[frontArchiveRow](ctx, s.DB, baseSQL, baseArgs...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询内容详情失败")
+		return nil, dberr.Wrap(err, "查询内容详情失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.ErrNotFound
@@ -658,7 +659,7 @@ func (s *Service) PublicArchive(ctx context.Context, id int64) (*FrontArchiveDet
 	dynSQL := `SELECT ` + strings.Join(selectParts, ",") + ` FROM "cms_archives" a LEFT JOIN ` + phys + ` m ON m."id"=a."id" WHERE a."id"=$1`
 	dRows, err := s.DB.Query(ctx, dynSQL, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询内容字段失败")
+		return nil, dberr.Wrap(err, "查询内容字段失败")
 	}
 	content := ""
 	dyn := map[string]any{}
@@ -666,7 +667,7 @@ func (s *Service) PublicArchive(ctx context.Context, id int64) (*FrontArchiveDet
 		vals, err := dRows.Values()
 		if err != nil {
 			dRows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取内容字段失败")
+			return nil, dberr.Wrap(err, "读取内容字段失败")
 		}
 		cols := dRows.Columns()
 		for i, c := range cols {
@@ -682,7 +683,7 @@ func (s *Service) PublicArchive(ctx context.Context, id int64) (*FrontArchiveDet
 	}
 	dRows.Close()
 	if err := dRows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取内容字段失败")
+		return nil, dberr.Wrap(err, "读取内容字段失败")
 	}
 
 	detail := &FrontArchiveDetail{
@@ -720,7 +721,11 @@ func (s *Service) PublicArchive(ctx context.Context, id int64) (*FrontArchiveDet
 	if err == nil {
 		detail.Next = next
 	}
-	detail.Specials = s.publicSpecialRefsByCSV(ctx, base.SpecialIDs)
+	specials, err := s.publicSpecialRefsByCSV(ctx, base.SpecialIDs)
+	if err != nil {
+		return nil, err
+	}
+	detail.Specials = specials
 	return detail, nil
 }
 
@@ -741,14 +746,20 @@ func (s *Service) frontNeighbor(ctx context.Context, ch Channel, id int64, newer
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, dberr.Wrap(err, "查询相邻内容失败")
+		}
 		return nil, nil
 	}
 	var rid int64
 	var title string
 	if err := rows.Scan(&rid, &title); err != nil {
-		return nil, err
+		return nil, dberr.Wrap(err, "读取相邻内容失败")
 	}
-	return &FrontArchiveRef{ID: rid, Title: title, URL: ArchiveURL(rid)}, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, dberr.Wrap(err, "查询相邻内容失败")
+	}
+	return &FrontArchiveRef{ID: rid, Title: title, URL: ArchiveURL(rid)}, nil
 }
 
 func displayFieldValue(f FieldMeta, v any) string {
@@ -786,7 +797,7 @@ func (s *Service) PublicTags(ctx context.Context, keyword string, limit int) ([]
 		`SELECT "id",COALESCE("name",'') AS name,"nums" FROM "cms_tag"`+where+
 			` ORDER BY "nums" DESC, "id" DESC LIMIT `+limitPH, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询标签失败")
+		return nil, dberr.Wrap(err, "查询标签失败")
 	}
 	out := make([]FrontTag, 0, len(rows))
 	for i := range rows {
@@ -810,7 +821,7 @@ func (s *Service) LogSearch(ctx context.Context, keyword string) error {
 		ON CONFLICT ("keywords") DO UPDATE SET
 		"nums"="cms_search_log"."nums"+1, "createtime"=EXCLUDED."createtime"`, kw, nowUTC())
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "记录搜索日志失败")
+		return dberr.Wrap(err, "记录搜索日志失败")
 	}
 	return nil
 }
@@ -823,7 +834,7 @@ func (s *Service) IncrementArchiveViews(ctx context.Context, id int64) error {
 	_, err := s.DB.Exec(ctx, `UPDATE "cms_archives" SET "views"="views"+1
 		WHERE "id"=$1 AND "deletetime" IS NULL AND "status"='normal'`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "更新浏览量失败")
+		return dberr.Wrap(err, "更新浏览量失败")
 	}
 	return nil
 }

@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
-	"github.com/baibanser/risego/v2/errs"
 )
 
 // DashboardService 仪表盘统计与趋势。
@@ -93,18 +93,18 @@ func (s *DashboardService) Data(ctx context.Context) (*DashboardData, error) {
 		(SELECT pg_database_size(current_database())::bigint)`,
 		dayStart, dayEnd, start7, start30, start3)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计仪表盘数据失败")
+		return nil, dberr.Wrap(err, "统计仪表盘数据失败")
 	}
 	if rows.Next() {
 		if err := rows.Scan(&totalUser, &totalAdmin, &totalCategory, &attachmentNums, &attachmentSize,
 			&todaySignup, &todayLogin, &sevenDAU, &thirtyDAU, &threeDNU, &sevenDNU, &dbTableNums, &dbSize); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取仪表盘统计失败")
+			return nil, dberr.Wrap(err, "读取仪表盘统计失败")
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取仪表盘统计失败")
+		return nil, dberr.Wrap(err, "读取仪表盘统计失败")
 	}
 	out.TotalUser, out.TotalAdmin, out.TotalCategory = totalUser, totalAdmin, totalCategory
 	out.AttachmentNums, out.AttachmentSize = attachmentNums, attachmentSize
@@ -123,20 +123,20 @@ func (s *DashboardService) Data(ctx context.Context) (*DashboardData, error) {
 	GROUP BY days.day ORDER BY days.day`,
 		dayStart.AddDate(0, 0, -6).Format("2006-01-02"), dayStart.Format("2006-01-02"))
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计注册趋势失败")
+		return nil, dberr.Wrap(err, "统计注册趋势失败")
 	}
 	defer trendRows.Close()
 	for trendRows.Next() {
 		var day string
 		var n int64
 		if err := trendRows.Scan(&day, &n); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取注册趋势失败")
+			return nil, dberr.Wrap(err, "读取注册趋势失败")
 		}
 		out.Column = append(out.Column, day)
 		out.UserData = append(out.UserData, n)
 	}
 	if err := trendRows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取注册趋势失败")
+		return nil, dberr.Wrap(err, "读取注册趋势失败")
 	}
 	out.GoVersion = runtime.Version()
 	out.ServerTime = now.Format("2006-01-02 15:04:05")

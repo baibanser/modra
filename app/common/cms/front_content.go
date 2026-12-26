@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -113,7 +114,7 @@ const frontPageSelectSQL = `SELECT "id",COALESCE("title",'') AS title,COALESCE("
 func (s *Service) publicPageByID(ctx context.Context, id int64) (*FrontPage, error) {
 	rows, err := database.QueryAs[FrontPage](ctx, s.DB, frontPageSelectSQL+` AND "id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询单页失败")
+		return nil, dberr.Wrap(err, "查询单页失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.ErrNotFound
@@ -133,7 +134,7 @@ func (s *Service) PublicPageBySlug(ctx context.Context, slug string) (*FrontPage
 	}
 	rows, err := database.QueryAs[FrontPage](ctx, s.DB, frontPageSelectSQL+` AND "diyname"=$1 LIMIT 1`, slug)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询单页失败")
+		return nil, dberr.Wrap(err, "查询单页失败")
 	}
 	if len(rows) > 0 {
 		pg := rows[0]
@@ -153,7 +154,7 @@ func (s *Service) PublicPages(ctx context.Context) ([]FrontPageRef, error) {
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("title",'') AS title,COALESCE("diyname",'') AS diyname
 		FROM "cms_page" WHERE "deletetime" IS NULL AND "status"='normal' ORDER BY "weigh" DESC, "id" DESC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询单页列表失败")
+		return nil, dberr.Wrap(err, "查询单页列表失败")
 	}
 	defer rows.Close()
 	out := make([]FrontPageRef, 0, 8)
@@ -161,7 +162,7 @@ func (s *Service) PublicPages(ctx context.Context) ([]FrontPageRef, error) {
 		var id int64
 		var title, diyname string
 		if err := rows.Scan(&id, &title, &diyname); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取单页列表失败")
+			return nil, dberr.Wrap(err, "读取单页列表失败")
 		}
 		out = append(out, FrontPageRef{ID: id, Title: title, Diyname: diyname, URL: PageURL(PageSlug(diyname, id))})
 	}
@@ -175,7 +176,7 @@ func (s *Service) IncrementPageViews(ctx context.Context, id int64) error {
 	}
 	_, err := s.DB.Exec(ctx, `UPDATE "cms_page" SET "views"="views"+1 WHERE "id"=$1 AND "deletetime" IS NULL AND "status"='normal'`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "更新单页浏览量失败")
+		return dberr.Wrap(err, "更新单页浏览量失败")
 	}
 	return nil
 }
@@ -187,10 +188,10 @@ const frontSpecialSelectSQL = `SELECT "id",COALESCE("title",'') AS title,COALESC
 	COALESCE("views",0) AS views
 	FROM "cms_special" WHERE "deletetime" IS NULL AND "status"='normal'`
 
-func (s *Service) loadSpecialTags(ctx context.Context, csv string) []FrontTag {
+func (s *Service) loadSpecialTags(ctx context.Context, csv string) ([]FrontTag, error) {
 	ids := splitCSV(csv)
 	if len(ids) == 0 {
-		return nil
+		return nil, nil
 	}
 	nums := make([]int64, 0, len(ids))
 	for _, part := range ids {
@@ -199,24 +200,27 @@ func (s *Service) loadSpecialTags(ctx context.Context, csv string) []FrontTag {
 		}
 	}
 	if len(nums) == 0 {
-		return nil
+		return nil, nil
 	}
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("name",'') AS name,COALESCE("nums",0) AS nums
 		FROM "cms_tag" WHERE "id"=ANY($1::bigint[]) AND "status"='normal' ORDER BY "id"`, nums)
 	if err != nil {
-		return nil
+		return nil, dberr.Wrap(err, "查询标签失败")
 	}
 	defer rows.Close()
 	out := make([]FrontTag, 0, len(nums))
 	for rows.Next() {
 		var t FrontTag
 		if err := rows.Scan(&t.ID, &t.Name, &t.Nums); err != nil {
-			continue
+			return nil, dberr.Wrap(err, "读取标签失败")
 		}
 		t.URL = TagURL(t.Name)
 		out = append(out, t)
 	}
-	return out
+	if err := rows.Err(); err != nil {
+		return nil, dberr.Wrap(err, "查询标签失败")
+	}
+	return out, nil
 }
 
 func (s *Service) fillSpecialURL(spc *FrontSpecial) {
@@ -227,14 +231,18 @@ func (s *Service) fillSpecialURL(spc *FrontSpecial) {
 func (s *Service) publicSpecialByID(ctx context.Context, id int64) (*FrontSpecial, error) {
 	rows, err := database.QueryAs[FrontSpecial](ctx, s.DB, frontSpecialSelectSQL+` AND "id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询专题失败")
+		return nil, dberr.Wrap(err, "查询专题失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.ErrNotFound
 	}
 	spc := rows[0]
 	s.fillSpecialURL(&spc)
-	spc.Tags = s.loadSpecialTags(ctx, spc.TagIDs)
+	tags, err := s.loadSpecialTags(ctx, spc.TagIDs)
+	if err != nil {
+		return nil, err
+	}
+	spc.Tags = tags
 	return &spc, nil
 }
 
@@ -246,12 +254,16 @@ func (s *Service) PublicSpecialBySlug(ctx context.Context, slug string) (*FrontS
 	}
 	rows, err := database.QueryAs[FrontSpecial](ctx, s.DB, frontSpecialSelectSQL+` AND "diyname"=$1 LIMIT 1`, slug)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询专题失败")
+		return nil, dberr.Wrap(err, "查询专题失败")
 	}
 	if len(rows) > 0 {
 		spc := rows[0]
 		s.fillSpecialURL(&spc)
-		spc.Tags = s.loadSpecialTags(ctx, spc.TagIDs)
+		tags, err := s.loadSpecialTags(ctx, spc.TagIDs)
+		if err != nil {
+			return nil, err
+		}
+		spc.Tags = tags
 		return &spc, nil
 	}
 	if id, err := strconv.ParseInt(slug, 10, 64); err == nil && id > 0 {
@@ -270,25 +282,43 @@ func (s *Service) publicSpecialIDBySlug(ctx context.Context, slug string) (int64
 	rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_special"
 		WHERE "deletetime" IS NULL AND "status"='normal' AND "diyname"=$1 LIMIT 1`, slug)
 	if err != nil {
-		return 0, false, errs.Wrap(err, "internal_error", "查询专题失败")
+		return 0, false, dberr.Wrap(err, "查询专题失败")
 	}
 	if rows.Next() {
-		_ = rows.Scan(&id)
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, false, dberr.Wrap(err, "读取专题失败")
+		}
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return 0, false, dberr.Wrap(iterErr, "查询专题失败")
+		}
 		return id, true, nil
 	}
+	iterErr := rows.Err()
 	rows.Close()
+	if iterErr != nil {
+		return 0, false, dberr.Wrap(iterErr, "查询专题失败")
+	}
 	if num, err := strconv.ParseInt(slug, 10, 64); err == nil && num > 0 {
 		rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_special"
 			WHERE "deletetime" IS NULL AND "status"='normal' AND "id"=$1`, num)
 		if err != nil {
-			return 0, false, errs.Wrap(err, "internal_error", "查询专题失败")
+			return 0, false, dberr.Wrap(err, "查询专题失败")
 		}
 		ok := rows.Next()
 		if ok {
-			_ = rows.Scan(&id)
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return 0, false, dberr.Wrap(err, "读取专题失败")
+			}
 		}
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return 0, false, dberr.Wrap(iterErr, "查询专题失败")
+		}
 		return id, ok, nil
 	}
 	return 0, false, nil
@@ -305,22 +335,26 @@ func (s *Service) PublicSpecials(ctx context.Context, limit int) ([]FrontSpecial
 	rows, err := database.QueryAs[FrontSpecial](ctx, s.DB, frontSpecialSelectSQL+
 		` ORDER BY "id" DESC LIMIT `+strconv.Itoa(limit))
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询专题列表失败")
+		return nil, dberr.Wrap(err, "查询专题列表失败")
 	}
 	out := make([]FrontSpecial, 0, len(rows))
 	for i := range rows {
 		s.fillSpecialURL(&rows[i])
-		rows[i].Tags = s.loadSpecialTags(ctx, rows[i].TagIDs)
+		tags, err := s.loadSpecialTags(ctx, rows[i].TagIDs)
+		if err != nil {
+			return nil, err
+		}
+		rows[i].Tags = tags
 		out = append(out, rows[i])
 	}
 	return out, nil
 }
 
 // publicSpecialRefsByCSV 按内容 special_ids 返回可见专题引用。
-func (s *Service) publicSpecialRefsByCSV(ctx context.Context, csv string) []FrontSpecialRef {
+func (s *Service) publicSpecialRefsByCSV(ctx context.Context, csv string) ([]FrontSpecialRef, error) {
 	parts := splitCSV(csv)
 	if len(parts) == 0 {
-		return nil
+		return nil, nil
 	}
 	nums := make([]int64, 0, len(parts))
 	for _, p := range parts {
@@ -329,12 +363,12 @@ func (s *Service) publicSpecialRefsByCSV(ctx context.Context, csv string) []Fron
 		}
 	}
 	if len(nums) == 0 {
-		return nil
+		return nil, nil
 	}
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("title",''),COALESCE("diyname",'')
 		FROM "cms_special" WHERE "id"=ANY($1::bigint[]) AND "deletetime" IS NULL AND "status"='normal'`, nums)
 	if err != nil {
-		return nil
+		return nil, dberr.Wrap(err, "查询专题失败")
 	}
 	defer rows.Close()
 	type ref struct {
@@ -345,9 +379,13 @@ func (s *Service) publicSpecialRefsByCSV(ctx context.Context, csv string) []Fron
 	found := map[int64]ref{}
 	for rows.Next() {
 		var r ref
-		if err := rows.Scan(&r.id, &r.title, &r.diyname); err == nil {
-			found[r.id] = r
+		if err := rows.Scan(&r.id, &r.title, &r.diyname); err != nil {
+			return nil, dberr.Wrap(err, "读取专题失败")
 		}
+		found[r.id] = r
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dberr.Wrap(err, "查询专题失败")
 	}
 	out := make([]FrontSpecialRef, 0, len(found))
 	for _, id := range nums {
@@ -355,7 +393,7 @@ func (s *Service) publicSpecialRefsByCSV(ctx context.Context, csv string) []Fron
 			out = append(out, FrontSpecialRef{ID: r.id, Title: r.title, URL: SpecialURL(PageSlug(r.diyname, r.id))})
 		}
 	}
-	return out
+	return out, nil
 }
 
 // IncrementSpecialViews 专题浏览量 +1（仅前台 SSR 调用）。
@@ -365,7 +403,7 @@ func (s *Service) IncrementSpecialViews(ctx context.Context, id int64) error {
 	}
 	_, err := s.DB.Exec(ctx, `UPDATE "cms_special" SET "views"="views"+1 WHERE "id"=$1 AND "deletetime" IS NULL AND "status"='normal'`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "更新专题浏览量失败")
+		return dberr.Wrap(err, "更新专题浏览量失败")
 	}
 	return nil
 }
@@ -401,7 +439,7 @@ func (s *Service) PublicBlocks(ctx context.Context, blockType, name string, limi
 		COALESCE(to_char("endtime" AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD HH24:MI:SS'),'') AS endtime
 		FROM "cms_block" WHERE `+strings.Join(conds, " AND ")+` ORDER BY "weigh" DESC, "id" DESC LIMIT `+limitPH, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询区块失败")
+		return nil, dberr.Wrap(err, "查询区块失败")
 	}
 	for i := range rows {
 		rows[i].Content = SanitizeHTML(rows[i].Content)

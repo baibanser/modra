@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/baibanser/risego/v2/errs"
 )
 
 // Kind 是字段类型，决定参数解析与操作符行为。
@@ -168,19 +170,19 @@ func BuildWithFixed(p Params, allowed map[string]Field, searchFields []string, d
 		}
 	}
 	if out.Offset > MaxOffset {
-		return nil, fmt.Errorf("分页偏移量不能超过 %d", MaxOffset)
+		return nil, errs.NewError("invalid_argument", fmt.Sprintf("分页偏移量不能超过 %d", MaxOffset))
 	}
 
 	var filter map[string]any
 	if strings.TrimSpace(p.FilterRaw) != "" {
 		if err := decodeJSONUseNumber(p.FilterRaw, &filter); err != nil {
-			return nil, fmt.Errorf("filter 不是合法 JSON: %w", err)
+			return nil, errs.NewError("invalid_argument", "filter 不是合法 JSON", errs.WithCause(err))
 		}
 	}
 	var ops map[string]string
 	if strings.TrimSpace(p.OpRaw) != "" {
 		if err := decodeJSONUseNumber(p.OpRaw, &ops); err != nil {
-			return nil, fmt.Errorf("op 不是合法 JSON: %w", err)
+			return nil, errs.NewError("invalid_argument", "op 不是合法 JSON", errs.WithCause(err))
 		}
 	}
 	ab := &argBuilder{}
@@ -477,11 +479,11 @@ func typedValue(meta Field, value any) (any, error) {
 		case string:
 			n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
 			if err != nil {
-				return nil, errors.New("字段需要整数")
+				return nil, errs.NewError("invalid_argument", "字段需要整数")
 			}
 			return n, nil
 		default:
-			return nil, errors.New("字段需要整数")
+			return nil, errs.NewError("invalid_argument", "字段需要整数")
 		}
 	case KindTime:
 		return parseTimeValue(value, false)
@@ -501,7 +503,7 @@ func parseTimeValue(value any, endOfDay bool) (time.Time, error) {
 		if f, err := v.Float64(); err == nil {
 			return time.Unix(int64(f), 0).In(shanghai), nil
 		}
-		return time.Time{}, errors.New("时间格式非法")
+		return time.Time{}, errs.NewError("invalid_argument", "时间格式非法")
 	case float64:
 		return time.Unix(int64(v), 0).In(shanghai), nil
 	case int64:
@@ -511,7 +513,7 @@ func parseTimeValue(value any, endOfDay bool) (time.Time, error) {
 	case string:
 		s := strings.TrimSpace(v)
 		if s == "" {
-			return time.Time{}, errors.New("时间为空")
+			return time.Time{}, errs.NewError("invalid_argument", "时间为空")
 		}
 		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
 			return time.Unix(n, 0).In(shanghai), nil
@@ -528,9 +530,9 @@ func parseTimeValue(value any, endOfDay bool) (time.Time, error) {
 		if t, err := time.Parse(time.RFC3339, s); err == nil {
 			return t, nil
 		}
-		return time.Time{}, fmt.Errorf("无法解析时间 %q", s)
+		return time.Time{}, errs.NewError("invalid_argument", fmt.Sprintf("无法解析时间 %q", s))
 	default:
-		return time.Time{}, errors.New("时间格式非法")
+		return time.Time{}, errs.NewError("invalid_argument", "时间格式非法")
 	}
 }
 

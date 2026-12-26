@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -43,14 +44,14 @@ func LoadScope(ctx context.Context, db *database.DB, adminID int64, super bool) 
 	}
 	rows, err := db.Query(ctx, `SELECT "id","pid" FROM "auth_group" WHERE "status"='normal' ORDER BY "id"`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询角色组失败")
+		return nil, dberr.Wrap(err, "查询角色组失败")
 	}
 	children := map[int64][]int64{}
 	for rows.Next() {
 		var id, pid int64
 		if err := rows.Scan(&id, &pid); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取角色组失败")
+			return nil, dberr.Wrap(err, "读取角色组失败")
 		}
 		children[pid] = append(children[pid], id)
 	}
@@ -64,14 +65,14 @@ func LoadScope(ctx context.Context, db *database.DB, adminID int64, super bool) 
 		INNER JOIN "auth_group" g ON g."id"=a."group_id"
 		WHERE a."admin_id"=$1 AND g."status"='normal'`, adminID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员角色组失败")
+		return nil, dberr.Wrap(err, "查询管理员角色组失败")
 	}
 	queue := make([]int64, 0, 8)
 	for ownRows.Next() {
 		var gid int64
 		if err := ownRows.Scan(&gid); err != nil {
 			ownRows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取管理员角色组失败")
+			return nil, dberr.Wrap(err, "读取管理员角色组失败")
 		}
 		if !sc.GroupIDs[gid] {
 			sc.GroupIDs[gid] = true
@@ -109,13 +110,13 @@ func LoadScope(ctx context.Context, db *database.DB, adminID int64, super bool) 
 				WHERE b."admin_id"=a."admin_id" AND b."group_id" <> ALL($1::bigint[])
 			  )`, ids)
 		if err != nil {
-			return nil, errs.Wrap(err, "internal_error", "查询范围内管理员失败")
+			return nil, dberr.Wrap(err, "查询范围内管理员失败")
 		}
 		for arows.Next() {
 			var aid int64
 			if err := arows.Scan(&aid); err != nil {
 				arows.Close()
-				return nil, errs.Wrap(err, "internal_error", "读取范围内管理员失败")
+				return nil, dberr.Wrap(err, "读取范围内管理员失败")
 			}
 			sc.AdminIDs[aid] = true
 		}

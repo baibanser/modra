@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -64,7 +65,7 @@ func (s *CategoryService) allFlat(ctx context.Context) ([]CategoryNode, error) {
 		COALESCE("image",''),COALESCE("keywords",''),COALESCE("description",''),COALESCE("diyname",''),"weigh",COALESCE("status",'normal')
 		FROM "category" ORDER BY "weigh" DESC, "id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询分类失败")
+		return nil, dberr.Wrap(err, "查询分类失败")
 	}
 	defer rows.Close()
 	out := make([]CategoryNode, 0, 32)
@@ -72,7 +73,7 @@ func (s *CategoryService) allFlat(ctx context.Context) ([]CategoryNode, error) {
 		var n CategoryNode
 		if err := rows.Scan(&n.ID, &n.PID, &n.Type, &n.Name, &n.Nickname, &n.Flag, &n.Image, &n.Keywords,
 			&n.Description, &n.Diyname, &n.Weigh, &n.Status); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取分类失败")
+			return nil, dberr.Wrap(err, "读取分类失败")
 		}
 		out = append(out, n)
 	}
@@ -287,17 +288,24 @@ func (s *CategoryService) Add(ctx context.Context, in CategorySaveInput) (int64,
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12) RETURNING "id"`,
 		in.PID, in.Type, in.Name, in.Nickname, in.Flag, in.Image, in.Keywords, in.Description, in.Diyname, now, in.Weigh, in.Status)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增分类失败")
+		return 0, dberr.Wrap(err, "新增分类失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		iterErr := rows.Err()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "新增分类失败")
+		}
 		return 0, errs.NewError("internal_error", "新增分类失败")
 	}
 	var id int64
 	if err := rows.Scan(&id); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "读取分类 ID 失败")
+		return 0, dberr.Wrap(err, "读取分类 ID 失败")
 	}
-	return id, rows.Err()
+	if err := rows.Err(); err != nil {
+		return 0, dberr.Wrap(err, "新增分类失败")
+	}
+	return id, nil
 }
 
 // EditGet 返回分类编辑数据。
@@ -328,7 +336,7 @@ func (s *CategoryService) EditSave(ctx context.Context, id int64, in CategorySav
 	if _, err := s.db.Exec(ctx, `UPDATE "category" SET "pid"=$1,"type"=$2,"name"=$3,"nickname"=$4,"flag"=$5,"image"=$6,
 		"keywords"=$7,"description"=$8,"diyname"=$9,"weigh"=$10,"status"=$11,"updatetime"=$12 WHERE "id"=$13`,
 		in.PID, in.Type, in.Name, in.Nickname, in.Flag, in.Image, in.Keywords, in.Description, in.Diyname, in.Weigh, in.Status, time.Now().UTC(), id); err != nil {
-		return errs.Wrap(err, "internal_error", "保存分类失败")
+		return dberr.Wrap(err, "保存分类失败")
 	}
 	return nil
 }
@@ -341,7 +349,7 @@ func (s *CategoryService) Del(ctx context.Context, ids []int64) (int64, error) {
 	for _, id := range ids {
 		children, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "category" WHERE "pid"=$1`, id)
 		if err != nil {
-			return 0, errs.Wrap(err, "internal_error", "检查子分类失败")
+			return 0, dberr.Wrap(err, "检查子分类失败")
 		}
 		if children > 0 {
 			return 0, categoryInvalid("存在子分类，无法删除")
@@ -349,7 +357,7 @@ func (s *CategoryService) Del(ctx context.Context, ids []int64) (int64, error) {
 	}
 	r, err := s.db.Exec(ctx, `DELETE FROM "category" WHERE "id" = ANY($1::bigint[])`, ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "删除分类失败")
+		return 0, dberr.Wrap(err, "删除分类失败")
 	}
 	return r.RowsAffected(), nil
 }
@@ -366,7 +374,7 @@ func (s *CategoryService) Multi(ctx context.Context, ids []int64, status string)
 	r, err := s.db.Exec(ctx, `UPDATE "category" SET "status"=$1,"updatetime"=$2 WHERE "id" = ANY($3::bigint[])`,
 		status, time.Now().UTC(), ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "批量更新分类失败")
+		return 0, dberr.Wrap(err, "批量更新分类失败")
 	}
 	return r.RowsAffected(), nil
 }
@@ -403,7 +411,7 @@ func (s *CategoryService) SelectPage(ctx context.Context, typeFilter string, pid
 	}
 	total, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "category"`+w, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计分类失败")
+		return nil, dberr.Wrap(err, "统计分类失败")
 	}
 	qargs := append([]any{}, args...)
 	lp := addArg(&qargs, limit)
@@ -411,7 +419,7 @@ func (s *CategoryService) SelectPage(ctx context.Context, typeFilter string, pid
 	rows, err := s.db.Query(ctx, `SELECT "id",COALESCE("name",''),COALESCE("nickname",''),"pid",COALESCE("type",'')
 		FROM "category"`+w+` ORDER BY "weigh" DESC, "id" ASC LIMIT `+lp+` OFFSET `+op, qargs...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询分类失败")
+		return nil, dberr.Wrap(err, "查询分类失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, limit)
@@ -419,7 +427,7 @@ func (s *CategoryService) SelectPage(ctx context.Context, typeFilter string, pid
 		var id, pidVal int64
 		var name, nickname, typ string
 		if err := rows.Scan(&id, &name, &nickname, &pidVal, &typ); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取分类失败")
+			return nil, dberr.Wrap(err, "读取分类失败")
 		}
 		out = append(out, map[string]any{"id": id, "name": name, "nickname": nickname, "pid": pidVal, "type": typ})
 	}

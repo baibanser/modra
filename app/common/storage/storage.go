@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	s3driver "github.com/baibanser/risego/storage/s3"
 	"github.com/baibanser/risego/v2/errs"
 	risegostorage "github.com/baibanser/risego/v2/storage"
@@ -81,7 +82,7 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 	}
 	localStore, err := local.New(cfg.LocalRoot)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "初始化本地对象存储失败")
+		return nil, dberr.Wrap(err, "初始化本地对象存储失败")
 	}
 	stores := map[string]risegostorage.Store{DriverLocal: localStore}
 	p := &Provider{
@@ -108,7 +109,7 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 			URLExpiry:     cfg.S3.URLExpiry,
 		})
 		if serr != nil {
-			return nil, errs.Wrap(serr, "internal_error", "初始化 S3 对象存储失败")
+			return nil, dberr.Wrap(serr, "初始化 S3 对象存储失败")
 		}
 		stores[DriverS3] = s3Store
 		if driver == DriverS3 {

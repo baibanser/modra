@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/baibanser/modra/app/api/settings"
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/model"
 	"github.com/baibanser/modra/app/common/password"
 	cservice "github.com/baibanser/modra/app/common/service"
@@ -95,7 +96,7 @@ func (s *UserService) findUser(ctx context.Context, where string, args ...any) (
 	}
 	rows, err := s.db.Query(ctx, `SELECT `+userSelectColumns+` FROM "users" WHERE `+where+` LIMIT 1`, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询会员失败")
+		return nil, dberr.Wrap(err, "查询会员失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
@@ -103,7 +104,7 @@ func (s *UserService) findUser(ctx context.Context, where string, args ...any) (
 	}
 	u, err := scanUserRow(rows)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取会员失败")
+		return nil, dberr.Wrap(err, "读取会员失败")
 	}
 	return u, rows.Err()
 }
@@ -122,13 +123,13 @@ func (s *UserService) findUserByAccount(ctx context.Context, account string) (*m
 func (s *UserService) countUsers(ctx context.Context, sql string, args ...any) (int64, error) {
 	rows, err := s.db.Query(ctx, sql, args...)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "校验会员信息失败")
+		return 0, dberr.Wrap(err, "校验会员信息失败")
 	}
 	defer rows.Close()
 	var n int64
 	if rows.Next() {
 		if err := rows.Scan(&n); err != nil {
-			return 0, errs.Wrap(err, "internal_error", "读取校验结果失败")
+			return 0, dberr.Wrap(err, "读取校验结果失败")
 		}
 	}
 	return n, rows.Err()
@@ -191,13 +192,13 @@ func (s *UserService) groupName(ctx context.Context, id int64) (string, error) {
 	}
 	rows, err := s.db.Query(ctx, `SELECT COALESCE("name",'') FROM "user_group" WHERE "id"=$1 LIMIT 1`, id)
 	if err != nil {
-		return "", errs.Wrap(err, "internal_error", "查询会员组失败")
+		return "", dberr.Wrap(err, "查询会员组失败")
 	}
 	defer rows.Close()
 	var name string
 	if rows.Next() {
 		if err := rows.Scan(&name); err != nil {
-			return "", errs.Wrap(err, "internal_error", "读取会员组失败")
+			return "", dberr.Wrap(err, "读取会员组失败")
 		}
 	}
 	return name, rows.Err()
@@ -253,12 +254,12 @@ func (s *UserService) defaultGroupID(ctx context.Context) (int64, error) {
 	id := s.cfg.DefaultGroupID
 	rows, err := s.db.Query(ctx, `SELECT "id" FROM "user_group" WHERE "id"=$1 AND "status"='normal' LIMIT 1`, id)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "查询默认会员组失败")
+		return 0, dberr.Wrap(err, "查询默认会员组失败")
 	}
 	ok := rows.Next()
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "查询默认会员组失败")
+		return 0, dberr.Wrap(err, "查询默认会员组失败")
 	}
 	if !ok {
 		return 0, errs.NewError("internal_error", "默认会员组不存在或已禁用")
@@ -322,7 +323,7 @@ func (s *UserService) Register(ctx context.Context, in RegisterInput) (*UserProf
 	}
 	hash, err := s.pw.Hash(in.Password)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "密码加密失败")
+		return nil, dberr.Wrap(err, "密码加密失败")
 	}
 	now := s.now().UTC()
 	rows, err := s.db.Query(ctx,
@@ -336,13 +337,13 @@ func (s *UserService) Register(ctx context.Context, in RegisterInput) (*UserProf
 		if conflict := uniqueConflict(err); conflict != nil {
 			return nil, conflict
 		}
-		return nil, errs.Wrap(err, "internal_error", "注册会员失败")
+		return nil, dberr.Wrap(err, "注册会员失败")
 	}
 	var id int64
 	if rows.Next() {
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取新会员 ID 失败")
+			return nil, dberr.Wrap(err, "读取新会员 ID 失败")
 		}
 	}
 	rows.Close()
@@ -350,7 +351,7 @@ func (s *UserService) Register(ctx context.Context, in RegisterInput) (*UserProf
 		if conflict := uniqueConflict(err); conflict != nil {
 			return nil, conflict
 		}
-		return nil, errs.Wrap(err, "internal_error", "注册会员失败")
+		return nil, dberr.Wrap(err, "注册会员失败")
 	}
 	u, err := s.findUserByID(ctx, id)
 	if err != nil {
@@ -464,7 +465,7 @@ func (s *UserService) Login(ctx context.Context, in LoginInput) (*AuthResult, er
 		`UPDATE "users" SET "loginfailure"=0,"loginfailuretime"=NULL,"prevtime"="logintime","logintime"=$1,
 			"loginip"=$2,"successions"=$3,"maxsuccessions"=$4,"updatetime"=$1 WHERE "id"=$5`,
 		now, strings.TrimSpace(in.IP), successions, maxSuccessions, u.ID); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "更新登录状态失败")
+		return nil, dberr.Wrap(err, "更新登录状态失败")
 	}
 	u.LoginFailure = 0
 	u.LoginFailTime = nil
@@ -548,19 +549,19 @@ func (s *UserService) permissions(ctx context.Context, groupID int64) ([]string,
 	}
 	rows, err := s.db.Query(ctx, `SELECT COALESCE("rules",''),"status" FROM "user_group" WHERE "id"=$1 LIMIT 1`, groupID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询会员权限失败")
+		return nil, dberr.Wrap(err, "查询会员权限失败")
 	}
 	var rulesStr, status string
 	found := rows.Next()
 	if found {
 		if err := rows.Scan(&rulesStr, &status); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取会员权限失败")
+			return nil, dberr.Wrap(err, "读取会员权限失败")
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取会员权限失败")
+		return nil, dberr.Wrap(err, "读取会员权限失败")
 	}
 	if !found || status != "normal" {
 		return out, nil
@@ -572,13 +573,13 @@ func (s *UserService) permissions(ctx context.Context, groupID int64) ([]string,
 	if rulesStr == "*" {
 		qrows, err := s.db.Query(ctx, `SELECT "name" FROM "user_rule" WHERE "status"='normal' ORDER BY "id" ASC`)
 		if err != nil {
-			return nil, errs.Wrap(err, "internal_error", "查询会员规则失败")
+			return nil, dberr.Wrap(err, "查询会员规则失败")
 		}
 		defer qrows.Close()
 		for qrows.Next() {
 			var name string
 			if err := qrows.Scan(&name); err != nil {
-				return nil, errs.Wrap(err, "internal_error", "读取会员规则失败")
+				return nil, dberr.Wrap(err, "读取会员规则失败")
 			}
 			if name != "" {
 				out = append(out, name)
@@ -603,13 +604,13 @@ func (s *UserService) permissions(ctx context.Context, groupID int64) ([]string,
 	}
 	qrows, err := s.db.Query(ctx, `SELECT "name" FROM "user_rule" WHERE "id" = ANY($1::bigint[]) AND "status"='normal' ORDER BY "id" ASC`, ids)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询会员规则失败")
+		return nil, dberr.Wrap(err, "查询会员规则失败")
 	}
 	defer qrows.Close()
 	for qrows.Next() {
 		var name string
 		if err := qrows.Scan(&name); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取会员规则失败")
+			return nil, dberr.Wrap(err, "读取会员规则失败")
 		}
 		if name != "" {
 			out = append(out, name)
@@ -734,7 +735,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, id *Identity, in Profil
 		if conflict := uniqueConflict(err); conflict != nil {
 			return nil, conflict
 		}
-		return nil, errs.Wrap(err, "internal_error", "保存会员资料失败")
+		return nil, dberr.Wrap(err, "保存会员资料失败")
 	}
 	u.Nickname, u.Email, u.Mobile, u.Avatar = nickname, email, mobile, avatar
 	u.Gender, u.Birthday, u.Bio, u.UpdateTime = gender, birthdayVal, bio, &now
@@ -771,11 +772,11 @@ func (s *UserService) ChangePassword(ctx context.Context, id *Identity, in Chang
 	}
 	hash, err := s.pw.Hash(in.NewPassword)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "密码加密失败")
+		return nil, dberr.Wrap(err, "密码加密失败")
 	}
 	now := s.now().UTC()
 	if _, err := s.db.Exec(ctx, `UPDATE "users" SET "password"=$1,"updatetime"=$2 WHERE "id"=$3`, hash, now, id.User.ID); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "修改密码失败")
+		return nil, dberr.Wrap(err, "修改密码失败")
 	}
 	id.User.Password = hash
 	id.User.UpdateTime = &now

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
 	"github.com/baibanser/modra/app/common/pinyin"
 	"github.com/baibanser/risego/v2/database"
@@ -73,7 +74,7 @@ func (s *RuleService) allRules(ctx context.Context) ([]RuleNode, error) {
 		COALESCE("py",''),COALESCE("pinyin",''),"weigh",COALESCE("status",'normal')
 		FROM "auth_rule" ORDER BY "weigh" DESC, "id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询规则失败")
+		return nil, dberr.Wrap(err, "查询规则失败")
 	}
 	defer rows.Close()
 	out := make([]RuleNode, 0, 96)
@@ -81,7 +82,7 @@ func (s *RuleService) allRules(ctx context.Context) ([]RuleNode, error) {
 		var n RuleNode
 		if err := rows.Scan(&n.ID, &n.Type, &n.PID, &n.Name, &n.Title, &n.Icon, &n.URL, &n.Condition, &n.Remark,
 			&n.IsMenu, &n.MenuType, &n.Extend, &n.Py, &n.Pinyin, &n.Weigh, &n.Status); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取规则失败")
+			return nil, dberr.Wrap(err, "读取规则失败")
 		}
 		out = append(out, n)
 	}
@@ -256,7 +257,7 @@ func (s *RuleService) normalizeRuleInput(ctx context.Context, in *RuleSaveInput,
 	// 名称唯一（大小写不敏感）
 	n, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "auth_rule" WHERE lower("name")=lower($1) AND "id"<>$2`, in.Name, selfID)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "校验规则名称失败")
+		return dberr.Wrap(err, "校验规则名称失败")
 	}
 	if n > 0 {
 		return ruleInvalid("规则名称已存在")
@@ -279,18 +280,25 @@ func (s *RuleService) Add(ctx context.Context, in RuleSaveInput) (int64, error) 
 		VALUES ('file',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15) RETURNING "id"`,
 		in.PID, in.Name, in.Title, in.Icon, in.URL, in.Condition, in.Remark, in.IsMenu, mt, in.Extend, in.Py, in.Pinyin, now, in.Weigh, in.Status)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增规则失败")
+		return 0, dberr.Wrap(err, "新增规则失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		iterErr := rows.Err()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "新增规则失败")
+		}
 		return 0, errs.NewError("internal_error", "新增规则失败")
 	}
 	var id int64
 	if err := rows.Scan(&id); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "读取规则 ID 失败")
+		return 0, dberr.Wrap(err, "读取规则 ID 失败")
+	}
+	if err := rows.Err(); err != nil {
+		return 0, dberr.Wrap(err, "新增规则失败")
 	}
 	s.menu.Invalidate(ctx)
-	return id, rows.Err()
+	return id, nil
 }
 
 // EditGet 返回规则编辑数据。
@@ -330,7 +338,7 @@ func (s *RuleService) EditSave(ctx context.Context, id int64, in RuleSaveInput) 
 		"remark"=$7,"ismenu"=$8,"menutype"=$9,"extend"=$10,"py"=$11,"pinyin"=$12,"updatetime"=$13,"weigh"=$14,"status"=$15
 		WHERE "id"=$16`,
 		in.PID, in.Name, in.Title, in.Icon, in.URL, in.Condition, in.Remark, in.IsMenu, mt, in.Extend, in.Py, in.Pinyin, now, in.Weigh, in.Status, id); err != nil {
-		return errs.Wrap(err, "internal_error", "保存规则失败")
+		return dberr.Wrap(err, "保存规则失败")
 	}
 	s.menu.Invalidate(ctx)
 	return nil
@@ -368,7 +376,7 @@ func (s *RuleService) Del(ctx context.Context, ids []int64) (int64, error) {
 	sort.Slice(allIDs, func(i, j int) bool { return allIDs[i] < allIDs[j] })
 	r, err := s.db.Exec(ctx, `DELETE FROM "auth_rule" WHERE "id" = ANY($1::bigint[])`, allIDs)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "删除规则失败")
+		return 0, dberr.Wrap(err, "删除规则失败")
 	}
 	s.menu.Invalidate(ctx)
 	return r.RowsAffected(), nil
@@ -402,7 +410,7 @@ func (s *RuleService) Multi(ctx context.Context, ids []int64, params map[string]
 	idsArg := addArg(&args, ids)
 	r, err := s.db.Exec(ctx, `UPDATE "auth_rule" SET `+strings.Join(sets, ", ")+` WHERE "id" = ANY(`+idsArg+`::bigint[])`, args...)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "批量更新规则失败")
+		return 0, dberr.Wrap(err, "批量更新规则失败")
 	}
 	s.menu.Invalidate(ctx)
 	return r.RowsAffected(), nil

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/baibanser/modra/app/admin/model"
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
 	"github.com/baibanser/risego/v2/cache"
 	"github.com/baibanser/risego/v2/database"
@@ -100,7 +101,7 @@ func (s *MenuService) NormalRules(ctx context.Context) ([]model.AuthRule, error)
 			COALESCE("extend",''),COALESCE("py",''),COALESCE("pinyin",''),"weigh","status"
 			FROM "auth_rule" WHERE "status"='normal' ORDER BY "weigh" DESC, "id" ASC`)
 		if err != nil {
-			return nil, errs.Wrap(err, "internal_error", "查询权限规则失败")
+			return nil, dberr.Wrap(err, "查询权限规则失败")
 		}
 		defer rows.Close()
 		out := make([]model.AuthRule, 0, 96)
@@ -108,7 +109,7 @@ func (s *MenuService) NormalRules(ctx context.Context) ([]model.AuthRule, error)
 			var r model.AuthRule
 			if err := rows.Scan(&r.ID, &r.Type, &r.PID, &r.Name, &r.Title, &r.Icon, &r.URL, &r.Condition,
 				&r.Remark, &r.IsMenu, &r.MenuType, &r.Extend, &r.Py, &r.Pinyin, &r.Weigh, &r.Status); err != nil {
-				return nil, errs.Wrap(err, "internal_error", "读取权限规则失败")
+				return nil, dberr.Wrap(err, "读取权限规则失败")
 			}
 			out = append(out, r)
 		}
@@ -169,14 +170,14 @@ func (s *MenuService) loadAccess(ctx context.Context, adminID int64) (*Access, e
 	rows, err := s.db.Query(ctx, `SELECT g."rules" FROM "auth_group" g
 		INNER JOIN "auth_group_access" a ON a."group_id"=g."id" WHERE a."admin_id"=$1 AND g."status"='normal'`, adminID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员角色组失败")
+		return nil, dberr.Wrap(err, "查询管理员角色组失败")
 	}
 	defer rows.Close()
 	a := &Access{RuleIDs: map[int64]struct{}{}, Nodes: map[string]struct{}{}, Rules: rules}
 	for rows.Next() {
 		var rs string
 		if err := rows.Scan(&rs); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取角色组规则失败")
+			return nil, dberr.Wrap(err, "读取角色组规则失败")
 		}
 		for _, tok := range strings.Split(rs, ",") {
 			tok = strings.TrimSpace(tok)
@@ -526,7 +527,7 @@ func (s *MenuService) RoleTree(ctx context.Context, groupID, pid int64) (*RoleTr
 func (s *MenuService) groupRules(ctx context.Context, groupID int64) (string, error) {
 	rows, err := s.db.Query(ctx, `SELECT COALESCE("rules",'') FROM "auth_group" WHERE "id"=$1 LIMIT 1`, groupID)
 	if err != nil {
-		return "", errs.Wrap(err, "internal_error", "查询角色组规则失败")
+		return "", dberr.Wrap(err, "查询角色组规则失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
@@ -534,7 +535,7 @@ func (s *MenuService) groupRules(ctx context.Context, groupID int64) (string, er
 	}
 	var rules string
 	if err := rows.Scan(&rules); err != nil {
-		return "", errs.Wrap(err, "internal_error", "读取角色组规则失败")
+		return "", dberr.Wrap(err, "读取角色组规则失败")
 	}
 	return rules, rows.Err()
 }

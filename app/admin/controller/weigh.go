@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/baibanser/modra/app/admin/service"
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/response"
 	"github.com/baibanser/risego/v2"
 	"github.com/baibanser/risego/v2/database"
-	"github.com/baibanser/risego/v2/errs"
 )
 
 // WeighController 提供通用拖拽排序（P2 仅支持 auth_rule 的 weigh 字段）。
@@ -105,20 +105,20 @@ func (ctl *WeighController) Weigh(c *risego.Context) error {
 	}
 	rows, err := ctl.db.Query(ctx, `SELECT "id","pid","weigh" FROM `+tbl)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "查询规则权重失败")
+		return dberr.Wrap(err, "查询规则权重失败")
 	}
 	byID := map[int64]node{}
 	for rows.Next() {
 		var n node
 		if err := rows.Scan(&n.id, &n.pid, &n.weigh); err != nil {
 			rows.Close()
-			return errs.Wrap(err, "internal_error", "读取规则权重失败")
+			return dberr.Wrap(err, "读取规则权重失败")
 		}
 		byID[n.id] = n
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return errs.Wrap(err, "internal_error", "读取规则权重失败")
+		return dberr.Wrap(err, "读取规则权重失败")
 	}
 
 	// 过滤不存在的 id；若指定 pid 则只保留同父级节点；去重保持传入顺序。
@@ -153,7 +153,7 @@ func (ctl *WeighController) Weigh(c *risego.Context) error {
 	err = ctl.db.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
 		for i, id := range clean {
 			if _, err := tx.Exec(ctx, `UPDATE `+tbl+` SET "weigh"=$1 WHERE "id"=$2`, weights[i], id); err != nil {
-				return errs.Wrap(err, "internal_error", "更新规则权重失败")
+				return dberr.Wrap(err, "更新规则权重失败")
 			}
 		}
 		return nil

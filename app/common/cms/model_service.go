@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -18,7 +19,7 @@ const modelSelectSQL = `SELECT "id","name","table","fields","channeltpl","listtp
 func (s *Service) ListModels(ctx context.Context) ([]Modelx, error) {
 	rows, err := database.QueryAs[Modelx](ctx, s.DB, modelSelectSQL+` ORDER BY "id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询模型失败")
+		return nil, dberr.Wrap(err, "查询模型失败")
 	}
 	return rows, nil
 }
@@ -27,7 +28,7 @@ func (s *Service) ListModels(ctx context.Context) ([]Modelx, error) {
 func (s *Service) GetModel(ctx context.Context, id int64) (*Modelx, error) {
 	rows, err := database.QueryAs[Modelx](ctx, s.DB, modelSelectSQL+` WHERE "id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询模型失败")
+		return nil, dberr.Wrap(err, "查询模型失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.NewError("cms.not_found", "模型不存在")
@@ -38,7 +39,7 @@ func (s *Service) GetModel(ctx context.Context, id int64) (*Modelx, error) {
 func (s *Service) modelTableExistsAny(ctx context.Context, logical string) (bool, error) {
 	rows, err := s.DB.Query(ctx, `SELECT 1 FROM "cms_model" WHERE "table"=$1`, logical)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "查询模型表失败")
+		return false, dberr.Wrap(err, "查询模型表失败")
 	}
 	defer rows.Close()
 	exists := rows.Next()
@@ -72,17 +73,17 @@ func (s *Service) CreateModel(ctx context.Context, in ModelSaveInput) (int64, er
 			VALUES ($1,$2,'',$3,$4,$5,$6,$6,'{}'::jsonb) RETURNING "id"`,
 			name, table, strings.TrimSpace(in.ChannelTpl), strings.TrimSpace(in.ListTpl), strings.TrimSpace(in.ShowTpl), now)
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "写入模型失败")
+			return dberr.Wrap(err, "写入模型失败")
 		}
 		if rows.Next() {
 			if err := rows.Scan(&id); err != nil {
 				rows.Close()
-				return errs.Wrap(err, "internal_error", "读取模型 ID 失败")
+				return dberr.Wrap(err, "读取模型 ID 失败")
 			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return errs.Wrap(err, "internal_error", "写入模型失败")
+			return dberr.Wrap(err, "写入模型失败")
 		}
 		return s.CreateModelTableTx(ctx, tx, table)
 	})
@@ -108,7 +109,7 @@ func (s *Service) UpdateModel(ctx context.Context, in ModelSaveInput) error {
 	_, err = s.DB.Exec(ctx, `UPDATE "cms_model" SET "name"=$2,"channeltpl"=$3,"listtpl"=$4,"showtpl"=$5,"updatetime"=$6 WHERE "id"=$1`,
 		in.ID, name, strings.TrimSpace(in.ChannelTpl), strings.TrimSpace(in.ListTpl), strings.TrimSpace(in.ShowTpl), nowUTC())
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "更新模型失败")
+		return dberr.Wrap(err, "更新模型失败")
 	}
 	return nil
 }
@@ -136,40 +137,45 @@ func (s *Service) DeleteModels(ctx context.Context, ids []int64, dropPhysical bo
 func (s *Service) deleteModelTx(ctx context.Context, tx *database.Tx, id int64, dropPhysical bool) error {
 	rows, err := tx.Query(ctx, `SELECT "table" FROM "cms_model" WHERE "id"=$1 FOR UPDATE`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "查询模型失败")
+		return dberr.Wrap(err, "查询模型失败")
 	}
 	if !rows.Next() {
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return dberr.Wrap(iterErr, "查询模型失败")
+		}
 		return errs.NewError("cms.not_found", "模型不存在")
 	}
 	var table string
 	if err := rows.Scan(&table); err != nil {
 		rows.Close()
-		return errs.Wrap(err, "internal_error", "读取模型失败")
+		return dberr.Wrap(err, "读取模型失败")
 	}
+	iterErr := rows.Err()
 	rows.Close()
-	if err := rows.Err(); err != nil {
-		return errs.Wrap(err, "internal_error", "读取模型失败")
+	if iterErr != nil {
+		return dberr.Wrap(iterErr, "读取模型失败")
 	}
 	channelCount, err := countTx(ctx, tx, `SELECT count(*)::bigint FROM "cms_channel" WHERE "model_id"=$1`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "校验模型栏目引用失败")
+		return dberr.Wrap(err, "校验模型栏目引用失败")
 	}
 	if channelCount > 0 {
 		return errs.NewError("cms.invalid", "模型下存在栏目，无法删除")
 	}
 	archiveCount, err := countTx(ctx, tx, `SELECT count(*)::bigint FROM "cms_archives" WHERE "model_id"=$1`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "校验模型内容引用失败")
+		return dberr.Wrap(err, "校验模型内容引用失败")
 	}
 	if archiveCount > 0 {
 		return errs.NewError("cms.invalid", "模型下存在内容，无法删除")
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM "cms_fields" WHERE "source"='model' AND "source_id"=$1`, id); err != nil {
-		return errs.Wrap(err, "internal_error", "删除模型字段失败")
+		return dberr.Wrap(err, "删除模型字段失败")
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM "cms_model" WHERE "id"=$1`, id); err != nil {
-		return errs.Wrap(err, "internal_error", "删除模型失败")
+		return dberr.Wrap(err, "删除模型失败")
 	}
 	if dropPhysical {
 		return s.DropModelTableTx(ctx, tx, table)
@@ -201,18 +207,26 @@ func (s *Service) MultiUpdateModels(ctx context.Context, ids []int64, params map
 		for _, id := range ids {
 			rows, err := tx.Query(ctx, `SELECT "channeltpl","listtpl","showtpl" FROM "cms_model" WHERE "id"=$1 FOR UPDATE`, id)
 			if err != nil {
-				return errs.Wrap(err, "internal_error", "查询模型失败")
+				return dberr.Wrap(err, "查询模型失败")
 			}
 			if !rows.Next() {
+				iterErr := rows.Err()
 				rows.Close()
+				if iterErr != nil {
+					return dberr.Wrap(iterErr, "查询模型失败")
+				}
 				return errs.NewError("cms.not_found", "模型不存在")
 			}
 			var chTpl, listTpl, showTpl string
 			if err := rows.Scan(&chTpl, &listTpl, &showTpl); err != nil {
 				rows.Close()
-				return errs.Wrap(err, "internal_error", "读取模型失败")
+				return dberr.Wrap(err, "读取模型失败")
 			}
+			iterErr := rows.Err()
 			rows.Close()
+			if iterErr != nil {
+				return dberr.Wrap(iterErr, "读取模型失败")
+			}
 			if v, ok := params["channeltpl"]; ok {
 				chTpl = strings.TrimSpace(toString(v))
 			}
@@ -224,7 +238,7 @@ func (s *Service) MultiUpdateModels(ctx context.Context, ids []int64, params map
 			}
 			if _, err := tx.Exec(ctx, `UPDATE "cms_model" SET "channeltpl"=$2,"listtpl"=$3,"showtpl"=$4,"updatetime"=$5 WHERE "id"=$1`,
 				id, chTpl, listTpl, showTpl, nowUTC()); err != nil {
-				return errs.Wrap(err, "internal_error", "更新模型失败")
+				return dberr.Wrap(err, "更新模型失败")
 			}
 		}
 		return nil
@@ -271,17 +285,17 @@ func (s *Service) DuplicateModel(ctx context.Context, sourceID int64, in ModelSa
 			VALUES ($1,$2,'',$3,$4,$5,$6,$6,$7::jsonb) RETURNING "id"`,
 			name, table, src.ChannelTpl, src.ListTpl, src.ShowTpl, now, src.Setting)
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "复制模型失败")
+			return dberr.Wrap(err, "复制模型失败")
 		}
 		if rows.Next() {
 			if err := rows.Scan(&newID); err != nil {
 				rows.Close()
-				return errs.Wrap(err, "internal_error", "读取模型 ID 失败")
+				return dberr.Wrap(err, "读取模型 ID 失败")
 			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return errs.Wrap(err, "internal_error", "复制模型失败")
+			return dberr.Wrap(err, "复制模型失败")
 		}
 		if err := s.CreateModelTableTx(ctx, tx, table); err != nil {
 			return err
@@ -304,7 +318,7 @@ func (s *Service) DuplicateModel(ctx context.Context, sourceID int64, in ModelSa
 				newID, f.Name, f.Type, f.Title, f.Content, f.FilterList, f.DefaultValue, f.Rule, f.Msg, f.Ok, f.Tip,
 				f.Decimals, f.Length, f.Minimum, f.Maximum, f.Extend, f.Setting, f.FaVisible, f.Weigh, now,
 				f.IsOrder, f.IsContribute, f.IsFilter, f.Status); err != nil {
-				return errs.Wrap(err, "internal_error", "复制字段失败")
+				return dberr.Wrap(err, "复制字段失败")
 			}
 		}
 		return s.refreshModelFieldsTx(ctx, tx, newID)

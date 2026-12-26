@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
 	"github.com/baibanser/modra/app/common/password"
 	"github.com/baibanser/risego/v2/database"
@@ -54,31 +55,34 @@ func (s *ProfileService) Get(ctx context.Context, adminID int64) (*ProfileData, 
 	rows, err := s.db.Query(ctx, `SELECT "id",COALESCE("username",''),COALESCE("nickname",''),COALESCE("email",''),
 		COALESCE("mobile",''),COALESCE("avatar",'') FROM "admin" WHERE "id"=$1 LIMIT 1`, adminID)
 	if err != nil {
-		return nil, nil, errs.Wrap(err, "internal_error", "查询个人资料失败")
+		return nil, nil, dberr.Wrap(err, "查询个人资料失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, nil, dberr.Wrap(err, "查询个人资料失败")
+		}
 		return nil, nil, errs.NewError("not_found", "未找到管理员")
 	}
 	var p ProfileData
 	if err := rows.Scan(&p.ID, &p.Username, &p.Nickname, &p.Email, &p.Mobile, &p.Avatar); err != nil {
-		return nil, nil, errs.Wrap(err, "internal_error", "读取个人资料失败")
+		return nil, nil, dberr.Wrap(err, "读取个人资料失败")
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, nil, errs.Wrap(err, "internal_error", "读取个人资料失败")
+		return nil, nil, dberr.Wrap(err, "读取个人资料失败")
 	}
 	grows, err := s.db.Query(ctx, `SELECT COALESCE(g."name",'') FROM "auth_group" g
 		INNER JOIN "auth_group_access" a ON a."group_id"=g."id" WHERE a."admin_id"=$1 ORDER BY g."id"`, adminID)
 	if err != nil {
-		return nil, nil, errs.Wrap(err, "internal_error", "查询角色组失败")
+		return nil, nil, dberr.Wrap(err, "查询角色组失败")
 	}
 	defer grows.Close()
 	groups := make([]string, 0, 4)
 	for grows.Next() {
 		var name string
 		if err := grows.Scan(&name); err != nil {
-			return nil, nil, errs.Wrap(err, "internal_error", "读取角色组失败")
+			return nil, nil, dberr.Wrap(err, "读取角色组失败")
 		}
 		groups = append(groups, i18n.T(name))
 	}
@@ -110,7 +114,7 @@ func (s *ProfileService) Update(ctx context.Context, adminID int64, in ProfileIn
 	}
 	n, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "admin" WHERE lower("email")=lower($1) AND "id"<>$2`, in.Email, adminID)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "校验邮箱失败")
+		return false, dberr.Wrap(err, "校验邮箱失败")
 	}
 	if n > 0 {
 		return false, profileInvalid("邮箱已存在")
@@ -118,7 +122,7 @@ func (s *ProfileService) Update(ctx context.Context, adminID int64, in ProfileIn
 	if in.Mobile != "" {
 		n, err = countOf(ctx, s.db, `SELECT count(*)::bigint FROM "admin" WHERE "mobile"=$1 AND "id"<>$2`, in.Mobile, adminID)
 		if err != nil {
-			return false, errs.Wrap(err, "internal_error", "校验手机号失败")
+			return false, dberr.Wrap(err, "校验手机号失败")
 		}
 		if n > 0 {
 			return false, profileInvalid("手机号已存在")
@@ -129,17 +133,17 @@ func (s *ProfileService) Update(ctx context.Context, adminID int64, in ProfileIn
 	if in.Password != "" {
 		hash, herr := s.pw.Hash(in.Password)
 		if herr != nil {
-			return false, errs.Wrap(herr, "internal_error", "密码加密失败")
+			return false, dberr.Wrap(herr, "密码加密失败")
 		}
 		if _, err := s.db.Exec(ctx, `UPDATE "admin" SET "nickname"=$1,"email"=$2,"mobile"=$3,"avatar"=$4,"password"=$5,"updatetime"=$6 WHERE "id"=$7`,
 			in.Nickname, in.Email, in.Mobile, in.Avatar, hash, now, adminID); err != nil {
-			return false, errs.Wrap(err, "internal_error", "保存个人资料失败")
+			return false, dberr.Wrap(err, "保存个人资料失败")
 		}
 		changed = true
 	} else {
 		if _, err := s.db.Exec(ctx, `UPDATE "admin" SET "nickname"=$1,"email"=$2,"mobile"=$3,"avatar"=$4,"updatetime"=$5 WHERE "id"=$6`,
 			in.Nickname, in.Email, in.Mobile, in.Avatar, now, adminID); err != nil {
-			return false, errs.Wrap(err, "internal_error", "保存个人资料失败")
+			return false, dberr.Wrap(err, "保存个人资料失败")
 		}
 	}
 	return changed, nil

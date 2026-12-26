@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/errs"
 )
 
@@ -38,7 +39,7 @@ func (s *Service) ElementAvailable(ctx context.Context, table, field, value stri
 	sqlStr := `SELECT count(*)::bigint FROM ` + QuoteIdent(table) + ` WHERE ` + QuoteIdent(field) + `=$1 AND "id"<>$2`
 	rows, err := s.DB.Query(ctx, sqlStr, value, excludeID)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "校验唯一性失败")
+		return false, dberr.Wrap(err, "校验唯一性失败")
 	}
 	defer rows.Close()
 	var n int64

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/baibanser/modra/app/admin/settings"
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/storage"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -86,7 +87,7 @@ func (s *UploadService) activeStore(ctx context.Context) (*storage.Provider, err
 	}
 	p, err := storage.New(ctx, storage.Config{Driver: storage.DriverLocal, LocalRoot: s.uploadDir})
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "初始化本地存储失败")
+		return nil, dberr.Wrap(err, "初始化本地存储失败")
 	}
 	return p, nil
 }
@@ -147,11 +148,11 @@ func (s *UploadService) uploadSeekable(ctx context.Context, r io.ReadSeeker, siz
 	head := make([]byte, 512)
 	n, rerr := io.ReadFull(r, head)
 	if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
-		return nil, errs.Wrap(rerr, "internal_error", "读取上传文件失败")
+		return nil, dberr.Wrap(rerr, "读取上传文件失败")
 	}
 	mime := http.DetectContentType(head[:n])
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取上传文件失败")
+		return nil, dberr.Wrap(err, "读取上传文件失败")
 	}
 	width, height, imageType, frames := 0, 0, "", 0
 	if imageExts[ext] {
@@ -167,18 +168,18 @@ func (s *UploadService) uploadSeekable(ctx context.Context, r io.ReadSeeker, siz
 		imageType = ext
 	}
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取上传文件失败")
+		return nil, dberr.Wrap(err, "读取上传文件失败")
 	}
 	hash := knownHash
 	if hash == "" {
 		h := sha1.New()
 		if _, err := io.Copy(h, r); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取上传文件失败")
+			return nil, dberr.Wrap(err, "读取上传文件失败")
 		}
 		hash = hex.EncodeToString(h.Sum(nil))
 	}
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取上传文件失败")
+		return nil, dberr.Wrap(err, "读取上传文件失败")
 	}
 	now := s.now().UTC()
 	dateDir := now.In(beijing()).Format("20060102")
@@ -191,7 +192,7 @@ func (s *UploadService) uploadSeekable(ctx context.Context, r io.ReadSeeker, siz
 	// 内容寻址命名天然去重：对象已存在（同内容同扩展名）时无需重复写入。
 	if exists, existsErr := st.Exists(ctx, key); existsErr != nil || !exists {
 		if err := st.Put(ctx, key, r, storage.WithContentType(mime), storage.WithMaxBytes(s.cfg.MaxSize)); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "保存上传文件失败")
+			return nil, dberr.Wrap(err, "保存上传文件失败")
 		}
 	}
 	name := truncate(base, 100)
@@ -200,15 +201,21 @@ func (s *UploadService) uploadSeekable(ctx context.Context, r io.ReadSeeker, siz
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$13,$14,$15) RETURNING "id"`,
 		category, adminID, userID, rel, width, height, imageType, frames, name, size, mime, extparam, now, st.Driver(), hash)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "写入附件记录失败")
+		return nil, dberr.Wrap(err, "写入附件记录失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, dberr.Wrap(err, "写入附件记录失败")
+		}
 		return nil, errs.NewError("internal_error", "写入附件记录失败")
 	}
 	var id int64
 	if err := rows.Scan(&id); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取附件 ID 失败")
+		return nil, dberr.Wrap(err, "读取附件 ID 失败")
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dberr.Wrap(err, "写入附件记录失败")
 	}
 	full := rel
 	cdn := ""
@@ -284,7 +291,7 @@ func (s *UploadService) UploadChunk(ctx context.Context, in ChunkInput) (*Upload
 			n, cerr := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(part, s.cfg.MaxSize-total+1))
 			_ = part.Close()
 			if cerr != nil {
-				return nil, errs.Wrap(cerr, "internal_error", "读取分片失败")
+				return nil, dberr.Wrap(cerr, "读取分片失败")
 			}
 			total += n
 			if total > s.cfg.MaxSize {
@@ -292,7 +299,7 @@ func (s *UploadService) UploadChunk(ctx context.Context, in ChunkInput) (*Upload
 			}
 		}
 		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取合并临时文件失败")
+			return nil, dberr.Wrap(err, "读取合并临时文件失败")
 		}
 		res, err := s.uploadSeekable(ctx, tmp, total, hex.EncodeToString(hasher.Sum(nil)), in.Filename, in.ExtParam, in.Category, in.AdminID, 0)
 		if err == nil {
@@ -321,11 +328,11 @@ func (s *UploadService) UploadChunk(ctx context.Context, in ChunkInput) (*Upload
 			return nil, uploadFail("文件大小超出限制")
 		}
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "创建分片目录失败")
+			return nil, dberr.Wrap(err, "创建分片目录失败")
 		}
 		if err := os.WriteFile(target, in.Data, 0o644); err != nil {
 			delete(s.chunkSizes, in.ChunkID)
-			return nil, errs.Wrap(err, "internal_error", "写入分片失败")
+			return nil, dberr.Wrap(err, "写入分片失败")
 		}
 		s.chunkSizes[in.ChunkID] = nextSize
 		return &UploadResult{}, nil

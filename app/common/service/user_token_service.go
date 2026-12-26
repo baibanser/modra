@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/password"
 	"github.com/baibanser/risego/v2/auth"
 	"github.com/baibanser/risego/v2/cache"
@@ -82,7 +83,7 @@ func (s *UserTokenService) Issue(userID int64, username, passwordHash string) (*
 	}
 	jti, err := randomTokenHex(16)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "生成登录令牌失败")
+		return nil, dberr.Wrap(err, "生成登录令牌失败")
 	}
 	now := time.Now().UTC()
 	claims := auth.Claims{
@@ -96,7 +97,7 @@ func (s *UserTokenService) Issue(userID int64, username, passwordHash string) (*
 	}
 	token, err := s.issuer.IssueWithClaims(claims, s.ttl)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "生成登录令牌失败")
+		return nil, dberr.Wrap(err, "生成登录令牌失败")
 	}
 	return &UserToken{
 		AccessToken: token,
@@ -123,7 +124,7 @@ func (s *UserTokenService) Parse(ctx context.Context, token string) (*UserTokenC
 	if claims.ID != "" {
 		exists, cerr := s.cache.Exists(ctx, userTokenRevokedKey(claims.ID))
 		if cerr != nil {
-			return nil, errs.Wrap(cerr, "internal_error", "校验登录令牌失败")
+			return nil, dberr.Wrap(cerr, "校验登录令牌失败")
 		}
 		if exists {
 			return nil, userTokenUnauthorized()
@@ -154,7 +155,7 @@ func (s *UserTokenService) Revoke(ctx context.Context, jti string, expiresAt tim
 		return nil
 	}
 	if err := s.cache.Set(ctx, userTokenRevokedKey(jti), []byte("1"), ttl); err != nil {
-		return errs.Wrap(err, "internal_error", "注销登录令牌失败")
+		return dberr.Wrap(err, "注销登录令牌失败")
 	}
 	return nil
 }

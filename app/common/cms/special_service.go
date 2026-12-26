@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -96,7 +97,7 @@ func (s *Service) SpecialList(ctx context.Context, lp SpecialListParams) (int64,
 	}
 	crows, err := s.DB.Query(ctx, `SELECT count(*)::bigint FROM "cms_special"`+where, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询专题总数失败")
+		return 0, nil, dberr.Wrap(err, "查询专题总数失败")
 	}
 	var total int64
 	if crows.Next() {
@@ -104,7 +105,7 @@ func (s *Service) SpecialList(ctx context.Context, lp SpecialListParams) (int64,
 	}
 	crows.Close()
 	if err := crows.Err(); err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询专题总数失败")
+		return 0, nil, dberr.Wrap(err, "查询专题总数失败")
 	}
 	order := sql.OrderBy
 	if order == "" {
@@ -122,7 +123,7 @@ func (s *Service) SpecialList(ctx context.Context, lp SpecialListParams) (int64,
 		FROM "cms_special"` + where + ` ORDER BY ` + order + ` LIMIT ` + strconv.Itoa(sql.Limit) + ` OFFSET ` + strconv.Itoa(sql.Offset)
 	rows, err := database.QueryAs[Special](ctx, s.DB, listSQL, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询专题失败")
+		return 0, nil, dberr.Wrap(err, "查询专题失败")
 	}
 	return total, rows, nil
 }
@@ -131,7 +132,7 @@ func (s *Service) SpecialList(ctx context.Context, lp SpecialListParams) (int64,
 func (s *Service) GetSpecial(ctx context.Context, id int64) (*Special, error) {
 	rows, err := database.QueryAs[Special](ctx, s.DB, specialSelectSQL+` WHERE "id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询专题失败")
+		return nil, dberr.Wrap(err, "查询专题失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.NewError("cms.not_found", "专题不存在")
@@ -149,12 +150,12 @@ func (s *Service) validateTagIDs(ctx context.Context, raw string) (string, error
 		}
 		rows, err := s.DB.Query(ctx, `SELECT 1 FROM "cms_tag" WHERE "id"=$1`, id)
 		if err != nil {
-			return "", errs.Wrap(err, "internal_error", "校验专题标签失败")
+			return "", dberr.Wrap(err, "校验专题标签失败")
 		}
 		ok := rows.Next()
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return "", errs.Wrap(err, "internal_error", "校验专题标签失败")
+			return "", dberr.Wrap(err, "校验专题标签失败")
 		}
 		if !ok {
 			return "", errs.NewError("cms.invalid", "专题标签不存在")
@@ -202,10 +203,14 @@ func (s *Service) SaveSpecial(ctx context.Context, actor Actor, in SpecialSaveIn
 	if in.Diyname != "" {
 		rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_special" WHERE "diyname"=$1 AND "id"<>$2 LIMIT 1`, in.Diyname, in.ID)
 		if err != nil {
-			return 0, errs.Wrap(err, "internal_error", "校验专题自定义名称失败")
+			return 0, dberr.Wrap(err, "校验专题自定义名称失败")
 		}
 		dup := rows.Next()
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "校验专题自定义名称失败")
+		}
 		if dup {
 			return 0, errs.NewError("cms.invalid", "自定义 URL 名称已经存在")
 		}
@@ -223,7 +228,7 @@ func (s *Service) SaveSpecial(ctx context.Context, actor Actor, in SpecialSaveIn
 			if isUniqueViolation(err) {
 				return 0, errs.NewError("cms.invalid", "自定义 URL 名称已经存在")
 			}
-			return 0, errs.Wrap(err, "internal_error", "更新专题失败")
+			return 0, dberr.Wrap(err, "更新专题失败")
 		}
 		return in.ID, nil
 	}
@@ -237,17 +242,17 @@ func (s *Service) SaveSpecial(ctx context.Context, actor Actor, in SpecialSaveIn
 		if isUniqueViolation(err) {
 			return 0, errs.NewError("cms.invalid", "自定义 URL 名称已经存在")
 		}
-		return 0, errs.Wrap(err, "internal_error", "新增专题失败")
+		return 0, dberr.Wrap(err, "新增专题失败")
 	}
 	if rows.Next() {
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return 0, errs.Wrap(err, "internal_error", "读取专题 ID 失败")
+			return 0, dberr.Wrap(err, "读取专题 ID 失败")
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增专题失败")
+		return 0, dberr.Wrap(err, "新增专题失败")
 	}
 	return id, nil
 }
@@ -265,7 +270,7 @@ func (s *Service) SetSpecialDeleted(ctx context.Context, ids []int64, restore bo
 		_, err = s.DB.Exec(ctx, `UPDATE "cms_special" SET "deletetime"=$2,"updatetime"=$2 WHERE "id"=ANY($1::bigint[])`, ids, now)
 	}
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "更新专题回收站状态失败")
+		return dberr.Wrap(err, "更新专题回收站状态失败")
 	}
 	return nil
 }
@@ -280,11 +285,11 @@ func (s *Service) DestroySpecials(ctx context.Context, ids []int64) error {
 			if _, err := tx.Exec(ctx, `UPDATE "cms_archives"
 				SET "special_ids"=array_to_string(array_remove(string_to_array(COALESCE("special_ids",''), ','), $1), ',')
 				WHERE $1 = ANY(string_to_array(COALESCE("special_ids",''), ','))`, strconv.FormatInt(id, 10)); err != nil {
-				return errs.Wrap(err, "internal_error", "清理内容专题引用失败")
+				return dberr.Wrap(err, "清理内容专题引用失败")
 			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM "cms_special" WHERE "id"=ANY($1::bigint[])`, ids); err != nil {
-			return errs.Wrap(err, "internal_error", "删除专题失败")
+			return dberr.Wrap(err, "删除专题失败")
 		}
 		return nil
 	})
@@ -313,7 +318,7 @@ func (s *Service) MultiUpdateSpecials(ctx context.Context, ids []int64, fields m
 	sets = append(sets, `"updatetime"=$`+itoa(idx))
 	args = append(args, nowUTC())
 	if _, err := s.DB.Exec(ctx, `UPDATE "cms_special" SET `+strings.Join(sets, ",")+` WHERE "id"=ANY($1::bigint[])`, args...); err != nil {
-		return errs.Wrap(err, "internal_error", "批量更新专题失败")
+		return dberr.Wrap(err, "批量更新专题失败")
 	}
 	return nil
 }
@@ -329,7 +334,7 @@ func (s *Service) SpecialSelectList(ctx context.Context, keyword string) ([]map[
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("title",'') AS title,COALESCE("diyname",'') AS diyname,COALESCE("status",'normal') AS status
 		FROM "cms_special"`+where+` ORDER BY "id" DESC LIMIT 200`, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询专题列表失败")
+		return nil, dberr.Wrap(err, "查询专题列表失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, 16)
@@ -337,7 +342,7 @@ func (s *Service) SpecialSelectList(ctx context.Context, keyword string) ([]map[
 		var id int64
 		var title, diyname, status string
 		if err := rows.Scan(&id, &title, &diyname, &status); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取专题列表失败")
+			return nil, dberr.Wrap(err, "读取专题列表失败")
 		}
 		out = append(out, map[string]any{"id": id, "title": title, "name": title, "diyname": diyname, "status": status})
 	}

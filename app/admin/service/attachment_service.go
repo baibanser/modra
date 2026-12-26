@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/modra/app/common/storage"
 	"github.com/baibanser/risego/v2/database"
@@ -80,12 +81,12 @@ func (s *AttachmentService) List(ctx context.Context, p query.Params) (*Attachme
 	var total int64
 	tr, err := s.db.Query(ctx, `SELECT count(*)::bigint FROM "attachment"`+where, sql.Args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计附件失败")
+		return nil, dberr.Wrap(err, "统计附件失败")
 	}
 	if tr.Next() {
 		if err := tr.Scan(&total); err != nil {
 			tr.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取附件数量失败")
+			return nil, dberr.Wrap(err, "读取附件数量失败")
 		}
 	}
 	tr.Close()
@@ -101,7 +102,7 @@ func (s *AttachmentService) List(ctx context.Context, p query.Params) (*Attachme
 		COALESCE("filesize",0),COALESCE("mimetype",''),COALESCE("extparam",''),"createtime","updatetime","uploadtime",
 		COALESCE("storage",'local'),COALESCE("sha1",'') FROM "attachment"`+where+` ORDER BY `+sql.OrderBy+`, "id" DESC LIMIT `+lp+` OFFSET `+op, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询附件失败")
+		return nil, dberr.Wrap(err, "查询附件失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, sql.Limit)
@@ -112,7 +113,7 @@ func (s *AttachmentService) List(ctx context.Context, p query.Params) (*Attachme
 		var ct, ut, uploadTime *time.Time
 		if err := rows.Scan(&id, &category, &adminID, &userID, &url, &width, &height, &imageType, &frames, &filename,
 			&filesize, &mimetype, &extparam, &ct, &ut, &uploadTime, &storage, &sha1); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取附件失败")
+			return nil, dberr.Wrap(err, "读取附件失败")
 		}
 		out = append(out, map[string]any{
 			"id": id, "category": category, "admin_id": adminID, "user_id": userID, "url": url,
@@ -146,7 +147,7 @@ func (s *AttachmentService) Edit(ctx context.Context, id int64, in EditInput) er
 	r, err := s.db.Exec(ctx, `UPDATE "attachment" SET "filename"=$1,"category"=$2,"extparam"=$3,"updatetime"=$4 WHERE "id"=$5`,
 		in.Filename, in.Category, in.ExtParam, time.Now().UTC(), id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "保存附件失败")
+		return dberr.Wrap(err, "保存附件失败")
 	}
 	if r.RowsAffected() == 0 {
 		return errs.NewError("not_found", "未找到记录")
@@ -166,7 +167,7 @@ func (s *AttachmentService) Classify(ctx context.Context, ids []int64, category 
 	r, err := s.db.Exec(ctx, `UPDATE "attachment" SET "category"=$1,"updatetime"=$2 WHERE "id" = ANY($3::bigint[])`,
 		category, time.Now().UTC(), ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "移动附件分类失败")
+		return 0, dberr.Wrap(err, "移动附件分类失败")
 	}
 	return r.RowsAffected(), nil
 }
@@ -178,7 +179,7 @@ func (s *AttachmentService) Del(ctx context.Context, ids []int64) (int64, error)
 	}
 	rows, err := s.db.Query(ctx, `SELECT COALESCE("url",''),COALESCE("storage",'local') FROM "attachment" WHERE "id" = ANY($1::bigint[])`, ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "查询附件失败")
+		return 0, dberr.Wrap(err, "查询附件失败")
 	}
 	type attachmentRef struct{ url, storage string }
 	refs := make([]attachmentRef, 0, len(ids))
@@ -187,7 +188,7 @@ func (s *AttachmentService) Del(ctx context.Context, ids []int64) (int64, error)
 		var u, storageName string
 		if err := rows.Scan(&u, &storageName); err != nil {
 			rows.Close()
-			return 0, errs.Wrap(err, "internal_error", "读取附件失败")
+			return 0, dberr.Wrap(err, "读取附件失败")
 		}
 		storageName = strings.ToLower(strings.TrimSpace(storageName))
 		if storageName == "" {
@@ -208,7 +209,7 @@ func (s *AttachmentService) Del(ctx context.Context, ids []int64) (int64, error)
 	}
 	r, err := s.db.Exec(ctx, `DELETE FROM "attachment" WHERE "id" = ANY($1::bigint[])`, ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "删除附件失败")
+		return 0, dberr.Wrap(err, "删除附件失败")
 	}
 	prov, perr := s.activeStore(ctx)
 	if perr != nil {

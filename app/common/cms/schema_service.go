@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -71,11 +72,11 @@ func sqlLiteral(s string) string {
 // 必须在任何元数据检查之前调用，避免并发 DDL 基于过期元数据生成语句。
 func lockDDL(ctx context.Context, tx *database.Tx) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, ddlLockKey); err != nil {
-		return errs.Wrap(err, "internal_error", "获取 DDL 锁失败")
+		return dberr.Wrap(err, "获取 DDL 锁失败")
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout',$1,true), set_config('statement_timeout',$2,true)`,
 		ddlLockTimeout, ddlStmtTimeout); err != nil {
-		return errs.Wrap(err, "internal_error", "设置 DDL 超时失败")
+		return dberr.Wrap(err, "设置 DDL 超时失败")
 	}
 	return nil
 }
@@ -85,29 +86,29 @@ func execDDL(ctx context.Context, tx *database.Tx, stmts ...string) error {
 	var origStmt, origLock string
 	rows, err := tx.Query(ctx, `SELECT current_setting('statement_timeout'), current_setting('lock_timeout')`)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "读取语句超时失败")
+		return dberr.Wrap(err, "读取语句超时失败")
 	}
 	if rows.Next() {
 		if err := rows.Scan(&origStmt, &origLock); err != nil {
 			rows.Close()
-			return errs.Wrap(err, "internal_error", "读取语句超时失败")
+			return dberr.Wrap(err, "读取语句超时失败")
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return errs.Wrap(err, "internal_error", "读取语句超时失败")
+		return dberr.Wrap(err, "读取语句超时失败")
 	}
 	if err := lockDDL(ctx, tx); err != nil {
 		return err
 	}
 	for _, stmt := range stmts {
 		if _, err := tx.Exec(ctx, stmt); err != nil {
-			return errs.Wrap(err, "internal_error", "执行表结构变更失败")
+			return dberr.Wrap(err, "执行表结构变更失败")
 		}
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('statement_timeout',$1,true), set_config('lock_timeout',$2,true)`,
 		origStmt, origLock); err != nil {
-		return errs.Wrap(err, "internal_error", "恢复语句超时失败")
+		return dberr.Wrap(err, "恢复语句超时失败")
 	}
 	return nil
 }
@@ -237,14 +238,20 @@ func (s *Service) SourceTableWith(ctx context.Context, q queryRunner, source str
 		var logical string
 		rows, err := q.Query(ctx, `SELECT COALESCE("table",'') FROM "cms_model" WHERE "id"=$1`, sourceID)
 		if err != nil {
-			return "", errs.Wrap(err, "internal_error", "查询模型失败")
+			return "", dberr.Wrap(err, "查询模型失败")
 		}
 		defer rows.Close()
 		if !rows.Next() {
+			if err := rows.Err(); err != nil {
+				return "", dberr.Wrap(err, "查询模型失败")
+			}
 			return "", errs.NewError("cms.not_found", "模型不存在")
 		}
 		if err := rows.Scan(&logical); err != nil {
-			return "", errs.Wrap(err, "internal_error", "读取模型失败")
+			return "", dberr.Wrap(err, "读取模型失败")
+		}
+		if err := rows.Err(); err != nil {
+			return "", dberr.Wrap(err, "读取模型失败")
 		}
 		if !ValidModelTable(logical) {
 			return "", errs.NewError("cms.invalid", "模型表名非法")
@@ -281,16 +288,19 @@ func queryColumn(ctx context.Context, q queryRunner, table, column string) (*col
 		FROM information_schema.columns
 		WHERE table_schema=current_schema() AND table_name=$1 AND column_name=$2`, table, column)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询表字段失败")
+		return nil, dberr.Wrap(err, "查询表字段失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, dberr.Wrap(err, "查询表字段失败")
+		}
 		return nil, nil
 	}
 	var dt string
 	var maxLen, precision, scale int64
 	if err := rows.Scan(&dt, &maxLen, &precision, &scale); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取表字段失败")
+		return nil, dberr.Wrap(err, "读取表字段失败")
 	}
 	info := &columnInfo{DataType: dt, Column: column, CharMax: maxLen, HasChar: maxLen > 0,
 		NumPrecision: precision, NumScale: scale}
@@ -422,7 +432,7 @@ func (s *Service) modelTableExists(ctx context.Context, physical string) (bool, 
 func (s *Service) modelTableExistsWith(ctx context.Context, q queryRunner, physical string) (bool, error) {
 	rows, err := q.Query(ctx, `SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name=$1`, physical)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "查询数据表失败")
+		return false, dberr.Wrap(err, "查询数据表失败")
 	}
 	defer rows.Close()
 	exists := rows.Next()

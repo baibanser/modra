@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/errs"
 )
 
@@ -31,30 +32,30 @@ func (s *Service) LoadChannelScope(ctx context.Context, actor Actor) (*Scope, er
 	parent := map[int64]int64{}
 	rows, err := s.DB.Query(ctx, `SELECT "id","parent_id" FROM "cms_channel"`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询栏目失败")
+		return nil, dberr.Wrap(err, "查询栏目失败")
 	}
 	for rows.Next() {
 		var id, pid int64
 		if err := rows.Scan(&id, &pid); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取栏目失败")
+			return nil, dberr.Wrap(err, "读取栏目失败")
 		}
 		parent[id] = pid
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取栏目失败")
+		return nil, dberr.Wrap(err, "读取栏目失败")
 	}
 
 	authRows, err := s.DB.Query(ctx, `SELECT "channel_id" FROM "cms_channel_admin" WHERE "admin_id"=$1 ORDER BY "channel_id"`, actor.AdminID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询栏目授权失败")
+		return nil, dberr.Wrap(err, "查询栏目授权失败")
 	}
 	defer authRows.Close()
 	for authRows.Next() {
 		var cid int64
 		if err := authRows.Scan(&cid); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取栏目授权失败")
+			return nil, dberr.Wrap(err, "读取栏目授权失败")
 		}
 		if _, exists := parent[cid]; !exists {
 			continue
@@ -65,7 +66,7 @@ func (s *Service) LoadChannelScope(ctx context.Context, actor Actor) (*Scope, er
 		}
 	}
 	if err := authRows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取栏目授权失败")
+		return nil, dberr.Wrap(err, "读取栏目授权失败")
 	}
 	sort.Slice(sc.Ordered, func(i, j int) bool { return sc.Ordered[i] < sc.Ordered[j] })
 	// 祖先用于树展示。

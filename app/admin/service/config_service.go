@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/cache"
 	"github.com/baibanser/risego/v2/database"
-	"github.com/baibanser/risego/v2/errs"
 )
 
 const cacheKeyConfig = "admin:config"
@@ -32,14 +32,14 @@ func (s *ConfigService) All(ctx context.Context) (map[string]string, error) {
 	loader := func(ctx context.Context) (map[string]string, error) {
 		rows, err := s.db.Query(ctx, `SELECT "name", COALESCE("value",'') FROM "config"`)
 		if err != nil {
-			return nil, errs.Wrap(err, "internal_error", "查询系统配置失败")
+			return nil, dberr.Wrap(err, "查询系统配置失败")
 		}
 		defer rows.Close()
 		out := make(map[string]string, 24)
 		for rows.Next() {
 			var name, value string
 			if err := rows.Scan(&name, &value); err != nil {
-				return nil, errs.Wrap(err, "internal_error", "读取系统配置失败")
+				return nil, dberr.Wrap(err, "读取系统配置失败")
 			}
 			out[name] = value
 		}

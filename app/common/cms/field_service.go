@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -51,7 +52,7 @@ func normJSON(raw, def string) (string, error) {
 func (s *Service) listFieldsTx(ctx context.Context, tx *database.Tx, source string, sourceID int64) ([]FieldMeta, error) {
 	rows, err := database.QueryAs[FieldMeta](ctx, tx, fieldSelectSQL+` WHERE "source"=$1 AND "source_id"=$2 ORDER BY "weigh" DESC, "id" ASC`, source, sourceID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询字段失败")
+		return nil, dberr.Wrap(err, "查询字段失败")
 	}
 	return rows, nil
 }
@@ -66,7 +67,7 @@ func (s *Service) ListFields(ctx context.Context, source string, sourceID int64)
 	}
 	rows, err := database.QueryAs[FieldMeta](ctx, s.DB, fieldSelectSQL+` WHERE "source"=$1 AND "source_id"=$2 ORDER BY "weigh" DESC, "id" ASC`, source, sourceID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询字段失败")
+		return nil, dberr.Wrap(err, "查询字段失败")
 	}
 	return rows, nil
 }
@@ -75,7 +76,7 @@ func (s *Service) ListFields(ctx context.Context, source string, sourceID int64)
 func (s *Service) GetField(ctx context.Context, id int64) (*FieldMeta, error) {
 	rows, err := database.QueryAs[FieldMeta](ctx, s.DB, fieldSelectSQL+` WHERE "id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询字段失败")
+		return nil, dberr.Wrap(err, "查询字段失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.NewError("cms.not_found", "字段不存在")
@@ -89,7 +90,7 @@ func (s *Service) refreshModelFieldsTx(ctx context.Context, tx *database.Tx, mod
 		SELECT string_agg("name", ',' ORDER BY "weigh" DESC, "id" ASC)
 		FROM "cms_fields" WHERE "source"='model' AND "source_id"=$1
 	),''), "updatetime"=$2 WHERE "id"=$1`, modelID, nowUTC()); err != nil {
-		return errs.Wrap(err, "internal_error", "更新模型字段清单失败")
+		return dberr.Wrap(err, "更新模型字段清单失败")
 	}
 	return nil
 }
@@ -200,17 +201,17 @@ func (s *Service) AddField(ctx context.Context, in FieldSaveInput) (int64, error
 			in.Msg, in.Ok, in.Tip, in.Decimals, in.Length, in.Minimum, in.Maximum, in.Extend, in.Setting, in.FaVisible,
 			in.Weigh, now, in.IsOrder, in.IsContribute, in.IsFilter, in.Status)
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "写入字段失败")
+			return dberr.Wrap(err, "写入字段失败")
 		}
 		if rows.Next() {
 			if err := rows.Scan(&id); err != nil {
 				rows.Close()
-				return errs.Wrap(err, "internal_error", "读取字段 ID 失败")
+				return dberr.Wrap(err, "读取字段 ID 失败")
 			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return errs.Wrap(err, "internal_error", "写入字段失败")
+			return dberr.Wrap(err, "写入字段失败")
 		}
 		if in.Source == SourceModel {
 			return s.refreshModelFieldsTx(ctx, tx, in.SourceID)
@@ -253,7 +254,7 @@ func (s *Service) EditField(ctx context.Context, in FieldSaveInput) error {
 			in.ID, in.Name, in.Type, in.Title, in.Content, in.FilterList, in.DefaultValue, in.Rule, in.Msg, in.Ok, in.Tip,
 			in.Decimals, in.Length, in.Minimum, in.Maximum, in.Extend, in.Setting, in.FaVisible, in.Weigh, now,
 			in.IsOrder, in.IsContribute, in.IsFilter, in.Status); err != nil {
-			return errs.Wrap(err, "internal_error", "更新字段失败")
+			return dberr.Wrap(err, "更新字段失败")
 		}
 		if in.Source == SourceModel {
 			return s.refreshModelFieldsTx(ctx, tx, in.SourceID)
@@ -286,7 +287,7 @@ func (s *Service) DeleteFields(ctx context.Context, ids []int64) error {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `DELETE FROM "cms_fields" WHERE "id"=$1`, f.ID); err != nil {
-				return errs.Wrap(err, "internal_error", "删除字段失败")
+				return dberr.Wrap(err, "删除字段失败")
 			}
 			if f.Source == SourceModel {
 				modelIDs[f.SourceID] = true
@@ -405,7 +406,7 @@ func (s *Service) MultiUpdateFields(ctx context.Context, ids []int64, fields map
 	sets = append(sets, `"updatetime"=$`+itoa(idx))
 	args = append(args, nowUTC())
 	if _, err := s.DB.Exec(ctx, `UPDATE "cms_fields" SET `+strings.Join(sets, ",")+` WHERE "id"=ANY($1::bigint[])`, args...); err != nil {
-		return errs.Wrap(err, "internal_error", "批量更新字段失败")
+		return dberr.Wrap(err, "批量更新字段失败")
 	}
 	return nil
 }

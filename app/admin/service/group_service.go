@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/baibanser/modra/app/admin/model"
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -39,7 +40,7 @@ func (s *GroupService) List(ctx context.Context, scope *Scope) ([]map[string]any
 	rows, err := s.db.Query(ctx, `SELECT "id","pid",COALESCE("name",''),COALESCE("rules",''),COALESCE("status",'normal')
 		FROM "auth_group" ORDER BY "id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询角色组失败")
+		return nil, dberr.Wrap(err, "查询角色组失败")
 	}
 	type grp struct {
 		id, pid int64
@@ -52,7 +53,7 @@ func (s *GroupService) List(ctx context.Context, scope *Scope) ([]map[string]any
 		var g grp
 		if err := rows.Scan(&g.id, &g.pid, &g.name, &g.rules, &g.status); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取角色组失败")
+			return nil, dberr.Wrap(err, "读取角色组失败")
 		}
 		all = append(all, g)
 	}
@@ -65,13 +66,13 @@ func (s *GroupService) List(ctx context.Context, scope *Scope) ([]map[string]any
 	members := map[int64]int64{}
 	mrows, err := s.db.Query(ctx, `SELECT "group_id", count(*)::bigint FROM "auth_group_access" GROUP BY "group_id"`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计角色组成员失败")
+		return nil, dberr.Wrap(err, "统计角色组成员失败")
 	}
 	for mrows.Next() {
 		var gid, n int64
 		if err := mrows.Scan(&gid, &n); err != nil {
 			mrows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取角色组成员失败")
+			return nil, dberr.Wrap(err, "读取角色组成员失败")
 		}
 		members[gid] = n
 	}
@@ -129,7 +130,7 @@ func (s *GroupService) loadGroup(ctx context.Context, id int64) (*groupRow, erro
 	rows, err := s.db.Query(ctx, `SELECT "id","pid",COALESCE("name",''),COALESCE("rules",''),COALESCE("status",'normal')
 		FROM "auth_group" WHERE "id"=$1 LIMIT 1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询角色组失败")
+		return nil, dberr.Wrap(err, "查询角色组失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
@@ -137,7 +138,7 @@ func (s *GroupService) loadGroup(ctx context.Context, id int64) (*groupRow, erro
 	}
 	var g groupRow
 	if err := rows.Scan(&g.ID, &g.PID, &g.Name, &g.Rules, &g.Status); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取角色组失败")
+		return nil, dberr.Wrap(err, "读取角色组失败")
 	}
 	return &g, rows.Err()
 }
@@ -146,14 +147,14 @@ func (s *GroupService) loadGroup(ctx context.Context, id int64) (*groupRow, erro
 func (s *GroupService) groupTree(ctx context.Context) (map[int64]int64, error) {
 	rows, err := s.db.Query(ctx, `SELECT "id","pid" FROM "auth_group"`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询角色组树失败")
+		return nil, dberr.Wrap(err, "查询角色组树失败")
 	}
 	defer rows.Close()
 	out := map[int64]int64{}
 	for rows.Next() {
 		var id, pid int64
 		if err := rows.Scan(&id, &pid); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取角色组树失败")
+			return nil, dberr.Wrap(err, "读取角色组树失败")
 		}
 		out[id] = pid
 	}
@@ -290,20 +291,26 @@ func (s *GroupService) Add(ctx context.Context, scope *Scope, actor *Access, in 
 	rows, err := s.db.Query(ctx, `INSERT INTO "auth_group" ("pid","name","rules","status","createtime","updatetime")
 		VALUES ($1,$2,$3,$4,$5,$5) RETURNING "id"`, in.PID, in.Name, rules, in.Status, now)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增角色组失败")
+		return 0, dberr.Wrap(err, "新增角色组失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		iterErr := rows.Err()
+		rows.Close()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "新增角色组失败")
+		}
 		return 0, errs.NewError("internal_error", "新增角色组失败")
 	}
 	var id int64
 	if err := rows.Scan(&id); err != nil {
 		rows.Close()
-		return 0, errs.Wrap(err, "internal_error", "读取角色组 ID 失败")
+		return 0, dberr.Wrap(err, "读取角色组 ID 失败")
 	}
+	iterErr := rows.Err()
 	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
+	if iterErr != nil {
+		return 0, dberr.Wrap(iterErr, "新增角色组失败")
 	}
 	if s.menu != nil {
 		s.menu.Invalidate(ctx)
@@ -347,7 +354,7 @@ func (s *GroupService) EditSave(ctx context.Context, scope *Scope, actor *Access
 	now := time.Now().UTC()
 	if _, err := s.db.Exec(ctx, `UPDATE "auth_group" SET "pid"=$1,"name"=$2,"rules"=$3,"status"=$4,"updatetime"=$5 WHERE "id"=$6`,
 		in.PID, in.Name, rules, in.Status, now, id); err != nil {
-		return errs.Wrap(err, "internal_error", "保存角色组失败")
+		return dberr.Wrap(err, "保存角色组失败")
 	}
 	if s.menu != nil {
 		s.menu.Invalidate(ctx)
@@ -374,20 +381,20 @@ func (s *GroupService) Del(ctx context.Context, scope *Scope, actorGroupIDs []in
 	}
 	children, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "auth_group" WHERE "pid"=$1`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "检查子角色组失败")
+		return dberr.Wrap(err, "检查子角色组失败")
 	}
 	if children > 0 {
 		return groupInvalid("存在子角色组，无法删除")
 	}
 	members, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "auth_group_access" WHERE "group_id"=$1`, id)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "检查角色组成员失败")
+		return dberr.Wrap(err, "检查角色组成员失败")
 	}
 	if members > 0 {
 		return groupInvalid("该角色组下还有管理员，无法删除")
 	}
 	if _, err := s.db.Exec(ctx, `DELETE FROM "auth_group" WHERE "id"=$1`, id); err != nil {
-		return errs.Wrap(err, "internal_error", "删除角色组失败")
+		return dberr.Wrap(err, "删除角色组失败")
 	}
 	if s.menu != nil {
 		s.menu.Invalidate(ctx)

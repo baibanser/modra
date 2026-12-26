@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
 	"github.com/baibanser/modra/app/common/password"
 	"github.com/baibanser/modra/app/common/query"
@@ -101,12 +102,12 @@ func (s *AdminService) List(ctx context.Context, scope *Scope, p query.Params) (
 	var total int64
 	cr, err := s.db.Query(ctx, `SELECT count(*)::bigint FROM "admin"`+where, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计管理员失败")
+		return nil, dberr.Wrap(err, "统计管理员失败")
 	}
 	if cr.Next() {
 		if err := cr.Scan(&total); err != nil {
 			cr.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取管理员数量失败")
+			return nil, dberr.Wrap(err, "读取管理员数量失败")
 		}
 	}
 	cr.Close()
@@ -121,7 +122,7 @@ func (s *AdminService) List(ctx context.Context, scope *Scope, p query.Params) (
 		COALESCE("mobile",''),COALESCE("status",'normal'),"logintime" FROM "admin"`+where+
 		` ORDER BY `+sql.OrderBy+limitPhOrder(limitPh, offsetPh), qargs...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员失败")
+		return nil, dberr.Wrap(err, "查询管理员失败")
 	}
 	out := make([]map[string]any, 0, sql.Limit)
 	ids := make([]int64, 0, sql.Limit)
@@ -131,7 +132,7 @@ func (s *AdminService) List(ctx context.Context, scope *Scope, p query.Params) (
 		var loginTime *time.Time
 		if err := rows.Scan(&id, &username, &nickname, &email, &mobile, &status, &loginTime); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取管理员失败")
+			return nil, dberr.Wrap(err, "读取管理员失败")
 		}
 		ids = append(ids, id)
 		out = append(out, map[string]any{
@@ -155,7 +156,7 @@ func (s *AdminService) List(ctx context.Context, scope *Scope, p query.Params) (
 			FROM "auth_group_access" a INNER JOIN "auth_group" g ON g."id"=a."group_id"
 			WHERE `+gwhere+` ORDER BY g."id"`, gargs...)
 		if gerr != nil {
-			return nil, errs.Wrap(gerr, "internal_error", "查询管理员角色组失败")
+			return nil, dberr.Wrap(gerr, "查询管理员角色组失败")
 		}
 		groupIDs := make(map[int64][]string, len(ids))
 		groupNames := make(map[int64][]string, len(ids))
@@ -164,7 +165,7 @@ func (s *AdminService) List(ctx context.Context, scope *Scope, p query.Params) (
 			var gname string
 			if err := grows.Scan(&aid, &gid, &gname); err != nil {
 				grows.Close()
-				return nil, errs.Wrap(err, "internal_error", "读取管理员角色组失败")
+				return nil, dberr.Wrap(err, "读取管理员角色组失败")
 			}
 			groupIDs[aid] = append(groupIDs[aid], strconv.FormatInt(gid, 10))
 			groupNames[aid] = append(groupNames[aid], i18n.T(gname))
@@ -238,20 +239,20 @@ func (s *AdminService) validateAdminInput(ctx context.Context, in *AdminSaveInpu
 	// 唯一性校验（大小写不敏感）
 	var n int64
 	if n, err = countOf(ctx, s.db, `SELECT count(*)::bigint FROM "admin" WHERE lower("username")=lower($1) AND "id"<>$2`, in.Username, selfID); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "校验用户名失败")
+		return nil, dberr.Wrap(err, "校验用户名失败")
 	}
 	if n > 0 {
 		return nil, adminInvalid("用户名已存在")
 	}
 	if n, err = countOf(ctx, s.db, `SELECT count(*)::bigint FROM "admin" WHERE lower("email")=lower($1) AND "id"<>$2`, in.Email, selfID); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "校验邮箱失败")
+		return nil, dberr.Wrap(err, "校验邮箱失败")
 	}
 	if n > 0 {
 		return nil, adminInvalid("邮箱已存在")
 	}
 	if in.Mobile != "" {
 		if n, err = countOf(ctx, s.db, `SELECT count(*)::bigint FROM "admin" WHERE "mobile"=$1 AND "id"<>$2`, in.Mobile, selfID); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "校验手机号失败")
+			return nil, dberr.Wrap(err, "校验手机号失败")
 		}
 		if n > 0 {
 			return nil, adminInvalid("手机号已存在")
@@ -274,7 +275,7 @@ func (s *AdminService) validateAssignableGroups(ctx context.Context, actor *Acce
 	}
 	rows, err := s.db.Query(ctx, `SELECT "id",COALESCE("rules",''),"status" FROM "auth_group" WHERE "id" = ANY($1::bigint[])`, groups)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "查询角色组失败")
+		return dberr.Wrap(err, "查询角色组失败")
 	}
 	defer rows.Close()
 	seen := make(map[int64]bool, len(groups))
@@ -282,7 +283,7 @@ func (s *AdminService) validateAssignableGroups(ctx context.Context, actor *Acce
 		var gid int64
 		var rules, status string
 		if err := rows.Scan(&gid, &rules, &status); err != nil {
-			return errs.Wrap(err, "internal_error", "读取角色组失败")
+			return dberr.Wrap(err, "读取角色组失败")
 		}
 		seen[gid] = true
 		if status != "normal" {
@@ -298,7 +299,7 @@ func (s *AdminService) validateAssignableGroups(ctx context.Context, actor *Acce
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return errs.Wrap(err, "internal_error", "读取角色组失败")
+		return dberr.Wrap(err, "读取角色组失败")
 	}
 	if len(seen) != len(groups) {
 		return adminInvalid("角色组不存在")
@@ -322,7 +323,7 @@ func (s *AdminService) Add(ctx context.Context, scope *Scope, actor *Access, in 
 	}
 	hash, err := s.pw.Hash(in.Password)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "密码加密失败")
+		return 0, dberr.Wrap(err, "密码加密失败")
 	}
 	now := time.Now().UTC()
 	var id int64
@@ -332,20 +333,28 @@ func (s *AdminService) Add(ctx context.Context, scope *Scope, actor *Access, in 
 			VALUES ($1,$2,$3,'/assets/img/avatar.png',$4,$5,$6,0,$7,$7) RETURNING "id"`,
 			in.Username, in.Nickname, hash, in.Email, in.Mobile, in.Status, now)
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "新增管理员失败")
+			return dberr.Wrap(err, "新增管理员失败")
 		}
 		if !rows.Next() {
+			iterErr := rows.Err()
 			rows.Close()
+			if iterErr != nil {
+				return dberr.Wrap(iterErr, "新增管理员失败")
+			}
 			return errs.NewError("internal_error", "新增管理员失败")
 		}
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return errs.Wrap(err, "internal_error", "读取新管理员 ID 失败")
+			return dberr.Wrap(err, "读取新管理员 ID 失败")
 		}
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return dberr.Wrap(iterErr, "新增管理员失败")
+		}
 		for _, gid := range groups {
 			if _, err := tx.Exec(ctx, `INSERT INTO "auth_group_access" ("admin_id","group_id") VALUES ($1,$2)`, id, gid); err != nil {
-				return errs.Wrap(err, "internal_error", "写入管理员角色组失败")
+				return dberr.Wrap(err, "写入管理员角色组失败")
 			}
 		}
 		return nil
@@ -378,7 +387,7 @@ func (s *AdminService) loadAdminRaw(ctx context.Context, id int64) (map[string]a
 		COALESCE("mobile",''),COALESCE("status",'normal'),"loginfailure","logintime","createtime","updatetime","password"
 		FROM "admin" WHERE "id"=$1 LIMIT 1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员失败")
+		return nil, dberr.Wrap(err, "查询管理员失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
@@ -389,22 +398,22 @@ func (s *AdminService) loadAdminRaw(ctx context.Context, id int64) (map[string]a
 	var failure int
 	var loginTime, ct, ut *time.Time
 	if err := rows.Scan(&rid, &username, &nickname, &email, &mobile, &status, &failure, &loginTime, &ct, &ut, &pass); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取管理员失败")
+		return nil, dberr.Wrap(err, "读取管理员失败")
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取管理员失败")
+		return nil, dberr.Wrap(err, "读取管理员失败")
 	}
 	grows, err := s.db.Query(ctx, `SELECT "group_id" FROM "auth_group_access" WHERE "admin_id"=$1 ORDER BY "group_id"`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员角色组失败")
+		return nil, dberr.Wrap(err, "查询管理员角色组失败")
 	}
 	groupIDs := make([]int64, 0, 4)
 	for grows.Next() {
 		var gid int64
 		if err := grows.Scan(&gid); err != nil {
 			grows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取管理员角色组失败")
+			return nil, dberr.Wrap(err, "读取管理员角色组失败")
 		}
 		groupIDs = append(groupIDs, gid)
 	}
@@ -454,7 +463,7 @@ func (s *AdminService) EditSave(ctx context.Context, scope *Scope, actor *Access
 	if in.Password != "" {
 		hash, err = s.pw.Hash(in.Password)
 		if err != nil {
-			return false, errs.Wrap(err, "internal_error", "密码加密失败")
+			return false, dberr.Wrap(err, "密码加密失败")
 		}
 	}
 	// 未显式传入 loginfailure 时保留原值，避免写入 NULL。
@@ -471,21 +480,21 @@ func (s *AdminService) EditSave(ctx context.Context, scope *Scope, actor *Access
 			if _, err := tx.Exec(ctx, `UPDATE "admin" SET "username"=$1,"nickname"=$2,"email"=$3,"mobile"=$4,"status"=$5,
 				"password"=$6,"loginfailure"=$7,"updatetime"=$8 WHERE "id"=$9`,
 				in.Username, in.Nickname, in.Email, in.Mobile, in.Status, hash, failure, now, id); err != nil {
-				return errs.Wrap(err, "internal_error", "保存管理员失败")
+				return dberr.Wrap(err, "保存管理员失败")
 			}
 		} else {
 			if _, err := tx.Exec(ctx, `UPDATE "admin" SET "username"=$1,"nickname"=$2,"email"=$3,"mobile"=$4,"status"=$5,
 				"loginfailure"=$6,"updatetime"=$7 WHERE "id"=$8`,
 				in.Username, in.Nickname, in.Email, in.Mobile, in.Status, failure, now, id); err != nil {
-				return errs.Wrap(err, "internal_error", "保存管理员失败")
+				return dberr.Wrap(err, "保存管理员失败")
 			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM "auth_group_access" WHERE "admin_id"=$1`, id); err != nil {
-			return errs.Wrap(err, "internal_error", "更新管理员角色组失败")
+			return dberr.Wrap(err, "更新管理员角色组失败")
 		}
 		for _, gid := range groups {
 			if _, err := tx.Exec(ctx, `INSERT INTO "auth_group_access" ("admin_id","group_id") VALUES ($1,$2)`, id, gid); err != nil {
-				return errs.Wrap(err, "internal_error", "写入管理员角色组失败")
+				return dberr.Wrap(err, "写入管理员角色组失败")
 			}
 		}
 		return nil
@@ -517,11 +526,11 @@ func (s *AdminService) Del(ctx context.Context, scope *Scope, actorID int64, ids
 	var affected int64
 	err := s.db.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM "auth_group_access" WHERE "admin_id" = ANY($1::bigint[])`, valid); err != nil {
-			return errs.Wrap(err, "internal_error", "删除管理员角色组失败")
+			return dberr.Wrap(err, "删除管理员角色组失败")
 		}
 		r, err := tx.Exec(ctx, `DELETE FROM "admin" WHERE "id" = ANY($1::bigint[])`, valid)
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "删除管理员失败")
+			return dberr.Wrap(err, "删除管理员失败")
 		}
 		affected = r.RowsAffected()
 		return nil
@@ -581,7 +590,7 @@ func (s *AdminService) SelectPage(ctx context.Context, scope *Scope, keyField, k
 	}
 	total, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "admin"`+w, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计管理员失败")
+		return nil, dberr.Wrap(err, "统计管理员失败")
 	}
 	qargs := append([]any{}, args...)
 	lp := addArg(&qargs, limit)
@@ -589,7 +598,7 @@ func (s *AdminService) SelectPage(ctx context.Context, scope *Scope, keyField, k
 	rows, err := s.db.Query(ctx, `SELECT "id",COALESCE("username",''),COALESCE("nickname",''),COALESCE("avatar",'')
 		FROM "admin"`+w+` ORDER BY "id" ASC LIMIT `+lp+` OFFSET `+op, qargs...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员失败")
+		return nil, dberr.Wrap(err, "查询管理员失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, limit)
@@ -597,7 +606,7 @@ func (s *AdminService) SelectPage(ctx context.Context, scope *Scope, keyField, k
 		var id int64
 		var username, nickname, avatar string
 		if err := rows.Scan(&id, &username, &nickname, &avatar); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取管理员失败")
+			return nil, dberr.Wrap(err, "读取管理员失败")
 		}
 		out = append(out, map[string]any{"id": id, "username": username, "nickname": nickname, "avatar": avatar})
 	}

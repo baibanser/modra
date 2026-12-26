@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/database"
@@ -49,7 +50,7 @@ func (s *UserGroupService) List(ctx context.Context, p query.Params) (int64, []m
 	}
 	total, err := commonCount(ctx, s.db, `SELECT count(*)::bigint FROM "user_group"`+where, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "统计会员组失败")
+		return 0, nil, dberr.Wrap(err, "统计会员组失败")
 	}
 	args := append([]any{}, sql.Args...)
 	lp := commonAddArg(&args, sql.Limit)
@@ -58,7 +59,7 @@ func (s *UserGroupService) List(ctx context.Context, p query.Params) (int64, []m
 		(SELECT count(*)::bigint FROM "users" u WHERE u."group_id"="user_group"."id") AS members
 		FROM "user_group"`+where+` ORDER BY `+sql.OrderBy+` LIMIT `+lp+` OFFSET `+op, args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询会员组失败")
+		return 0, nil, dberr.Wrap(err, "查询会员组失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, sql.Limit)
@@ -67,7 +68,7 @@ func (s *UserGroupService) List(ctx context.Context, p query.Params) (int64, []m
 		var name, rules, status string
 		var ct, ut *time.Time
 		if err := rows.Scan(&id, &name, &rules, &status, &ct, &ut, &members); err != nil {
-			return 0, nil, errs.Wrap(err, "internal_error", "读取会员组失败")
+			return 0, nil, dberr.Wrap(err, "读取会员组失败")
 		}
 		out = append(out, map[string]any{
 			"id": id, "name": name, "rules": rules, "status": status,
@@ -80,7 +81,7 @@ func (s *UserGroupService) List(ctx context.Context, p query.Params) (int64, []m
 func (s *UserGroupService) loadUG(ctx context.Context, id int64) (map[string]any, error) {
 	rows, err := s.db.Query(ctx, `SELECT "id",COALESCE("name",''),COALESCE("rules",''),COALESCE("status",'normal') FROM "user_group" WHERE "id"=$1 LIMIT 1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询会员组失败")
+		return nil, dberr.Wrap(err, "查询会员组失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
@@ -89,7 +90,7 @@ func (s *UserGroupService) loadUG(ctx context.Context, id int64) (map[string]any
 	var rid int64
 	var name, rules, status string
 	if err := rows.Scan(&rid, &name, &rules, &status); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取会员组失败")
+		return nil, dberr.Wrap(err, "读取会员组失败")
 	}
 	return map[string]any{"id": rid, "name": name, "rules": rules, "status": status}, nil
 }
@@ -150,17 +151,24 @@ func (s *UserGroupService) Add(ctx context.Context, in UserGroupSaveInput) (int6
 	rows, err := s.db.Query(ctx, `INSERT INTO "user_group" ("name","rules","status","createtime","updatetime")
 		VALUES ($1,$2,$3,$4,$4) RETURNING "id"`, in.Name, rules, in.Status, now)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增会员组失败")
+		return 0, dberr.Wrap(err, "新增会员组失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		iterErr := rows.Err()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "新增会员组失败")
+		}
 		return 0, errs.NewError("internal_error", "新增会员组失败")
 	}
 	var id int64
 	if err := rows.Scan(&id); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "读取会员组 ID 失败")
+		return 0, dberr.Wrap(err, "读取会员组 ID 失败")
 	}
-	return id, rows.Err()
+	if err := rows.Err(); err != nil {
+		return 0, dberr.Wrap(err, "新增会员组失败")
+	}
+	return id, nil
 }
 
 // EditSave 保存会员组。
@@ -178,7 +186,7 @@ func (s *UserGroupService) EditSave(ctx context.Context, id int64, in UserGroupS
 	}
 	if _, err := s.db.Exec(ctx, `UPDATE "user_group" SET "name"=$1,"rules"=$2,"status"=$3,"updatetime"=$4 WHERE "id"=$5`,
 		in.Name, rules, in.Status, time.Now().UTC(), id); err != nil {
-		return errs.Wrap(err, "internal_error", "保存会员组失败")
+		return dberr.Wrap(err, "保存会员组失败")
 	}
 	return nil
 }
@@ -211,7 +219,7 @@ func (s *UserGroupService) Del(ctx context.Context, ids []int64) (int64, error) 
 	}
 	r, err := s.db.Exec(ctx, `DELETE FROM "user_group" WHERE "id" = ANY($1::bigint[])`, ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "删除会员组失败")
+		return 0, dberr.Wrap(err, "删除会员组失败")
 	}
 	return r.RowsAffected(), nil
 }
@@ -228,7 +236,7 @@ func (s *UserGroupService) Multi(ctx context.Context, ids []int64, status string
 	r, err := s.db.Exec(ctx, `UPDATE "user_group" SET "status"=$1,"updatetime"=$2 WHERE "id" = ANY($3::bigint[])`,
 		status, time.Now().UTC(), ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "批量更新会员组失败")
+		return 0, dberr.Wrap(err, "批量更新会员组失败")
 	}
 	return r.RowsAffected(), nil
 }
@@ -273,14 +281,14 @@ func (s *UserRuleService) all(ctx context.Context) ([]UserRuleNode, error) {
 	rows, err := s.db.Query(ctx, `SELECT "id",COALESCE("pid",0),COALESCE("name",''),COALESCE("title",''),COALESCE("remark",''),
 		COALESCE("ismenu",0),"weigh",COALESCE("status",'normal') FROM "user_rule" ORDER BY "weigh" DESC, "id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询会员规则失败")
+		return nil, dberr.Wrap(err, "查询会员规则失败")
 	}
 	defer rows.Close()
 	out := make([]UserRuleNode, 0, 16)
 	for rows.Next() {
 		var n UserRuleNode
 		if err := rows.Scan(&n.ID, &n.PID, &n.Name, &n.Title, &n.Remark, &n.IsMenu, &n.Weigh, &n.Status); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取会员规则失败")
+			return nil, dberr.Wrap(err, "读取会员规则失败")
 		}
 		out = append(out, n)
 	}
@@ -411,17 +419,24 @@ func (s *UserRuleService) Add(ctx context.Context, in UserRuleSaveInput) (int64,
 		VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8) RETURNING "id"`,
 		in.PID, in.Name, in.Title, in.Remark, in.IsMenu, now, in.Weigh, in.Status)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增会员规则失败")
+		return 0, dberr.Wrap(err, "新增会员规则失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		iterErr := rows.Err()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "新增会员规则失败")
+		}
 		return 0, errs.NewError("internal_error", "新增会员规则失败")
 	}
 	var id int64
 	if err := rows.Scan(&id); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "读取会员规则 ID 失败")
+		return 0, dberr.Wrap(err, "读取会员规则 ID 失败")
 	}
-	return id, rows.Err()
+	if err := rows.Err(); err != nil {
+		return 0, dberr.Wrap(err, "新增会员规则失败")
+	}
+	return id, nil
 }
 
 // EditGet 返回会员规则编辑数据。
@@ -461,7 +476,7 @@ func (s *UserRuleService) EditSave(ctx context.Context, id int64, in UserRuleSav
 	if _, err := s.db.Exec(ctx, `UPDATE "user_rule" SET "pid"=$1,"name"=$2,"title"=$3,"remark"=$4,"ismenu"=$5,"weigh"=$6,
 		"status"=$7,"updatetime"=$8 WHERE "id"=$9`,
 		in.PID, in.Name, in.Title, in.Remark, in.IsMenu, in.Weigh, in.Status, time.Now().UTC(), id); err != nil {
-		return errs.Wrap(err, "internal_error", "保存会员规则失败")
+		return dberr.Wrap(err, "保存会员规则失败")
 	}
 	return nil
 }
@@ -488,7 +503,7 @@ func (s *UserRuleService) Del(ctx context.Context, ids []int64) (int64, error) {
 	}
 	r, err := s.db.Exec(ctx, `DELETE FROM "user_rule" WHERE "id" = ANY($1::bigint[])`, allIDs)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "删除会员规则失败")
+		return 0, dberr.Wrap(err, "删除会员规则失败")
 	}
 	return r.RowsAffected(), nil
 }
@@ -521,7 +536,7 @@ func (s *UserRuleService) Multi(ctx context.Context, ids []int64, params map[str
 	idsArg := commonAddArg(&args, ids)
 	r, err := s.db.Exec(ctx, `UPDATE "user_rule" SET `+strings.Join(sets, ", ")+` WHERE "id" = ANY(`+idsArg+`::bigint[])`, args...)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "批量更新会员规则失败")
+		return 0, dberr.Wrap(err, "批量更新会员规则失败")
 	}
 	return r.RowsAffected(), nil
 }
@@ -574,7 +589,7 @@ func (s *UserService) MoneyLogList(ctx context.Context, p query.Params) (int64, 
 	}
 	total, err := commonCount(ctx, s.db, `SELECT count(*)::bigint FROM "user_money_log"`+where, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "统计余额日志失败")
+		return 0, nil, dberr.Wrap(err, "统计余额日志失败")
 	}
 	args := append([]any{}, sql.Args...)
 	lp := commonAddArg(&args, sql.Limit)
@@ -587,7 +602,7 @@ func (s *UserService) MoneyLogList(ctx context.Context, p query.Params) (int64, 
 		FROM `+inner+` LEFT JOIN "users" u ON u."id"=l."user_id"
 		ORDER BY `+orderByAlias(sql.OrderBy, "l")+`, l."id" DESC`, args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询余额日志失败")
+		return 0, nil, dberr.Wrap(err, "查询余额日志失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, sql.Limit)
@@ -596,7 +611,7 @@ func (s *UserService) MoneyLogList(ctx context.Context, p query.Params) (int64, 
 		var username, nickname, money, before, after, memo string
 		var ct *time.Time
 		if err := rows.Scan(&id, &userID, &username, &nickname, &money, &before, &after, &memo, &ct); err != nil {
-			return 0, nil, errs.Wrap(err, "internal_error", "读取余额日志失败")
+			return 0, nil, dberr.Wrap(err, "读取余额日志失败")
 		}
 		out = append(out, map[string]any{"id": id, "user_id": userID, "username": username, "nickname": nickname,
 			"money": FormatMoney(money), "before": FormatMoney(before), "after": FormatMoney(after), "memo": memo, "createtime": unixOrNilPub(ct)})
@@ -616,7 +631,7 @@ func (s *UserService) ScoreLogList(ctx context.Context, p query.Params) (int64, 
 	}
 	total, err := commonCount(ctx, s.db, `SELECT count(*)::bigint FROM "user_score_log"`+where, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "统计积分日志失败")
+		return 0, nil, dberr.Wrap(err, "统计积分日志失败")
 	}
 	args := append([]any{}, sql.Args...)
 	lp := commonAddArg(&args, sql.Limit)
@@ -628,7 +643,7 @@ func (s *UserService) ScoreLogList(ctx context.Context, p query.Params) (int64, 
 		FROM `+inner+` LEFT JOIN "users" u ON u."id"=l."user_id"
 		ORDER BY `+orderByAlias(sql.OrderBy, "l")+`, l."id" DESC`, args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询积分日志失败")
+		return 0, nil, dberr.Wrap(err, "查询积分日志失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, sql.Limit)
@@ -638,7 +653,7 @@ func (s *UserService) ScoreLogList(ctx context.Context, p query.Params) (int64, 
 		var username, nickname, memo string
 		var ct *time.Time
 		if err := rows.Scan(&id, &userID, &username, &nickname, &score, &before, &after, &memo, &ct); err != nil {
-			return 0, nil, errs.Wrap(err, "internal_error", "读取积分日志失败")
+			return 0, nil, dberr.Wrap(err, "读取积分日志失败")
 		}
 		out = append(out, map[string]any{"id": id, "user_id": userID, "username": username, "nickname": nickname,
 			"score": score, "before": before, "after": after, "memo": memo, "createtime": unixOrNilPub(ct)})

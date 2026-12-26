@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/cache"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -97,13 +98,13 @@ func (s *Service) loadConfigMap(ctx context.Context) (map[string]string, error) 
 		}
 		rows, err := s.DB.Query(ctx, `SELECT "key", "value"::text FROM "cms_config"`)
 		if err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取 CMS 配置失败")
+			return nil, dberr.Wrap(err, "读取 CMS 配置失败")
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var k, raw string
 			if err := rows.Scan(&k, &raw); err != nil {
-				return nil, errs.Wrap(err, "internal_error", "读取 CMS 配置失败")
+				return nil, dberr.Wrap(err, "读取 CMS 配置失败")
 			}
 			if _, ok := configDefMap[k]; !ok {
 				continue
@@ -111,7 +112,7 @@ func (s *Service) loadConfigMap(ctx context.Context) (map[string]string, error) 
 			out[k] = jsonbToText(raw)
 		}
 		if err := rows.Err(); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取 CMS 配置失败")
+			return nil, dberr.Wrap(err, "读取 CMS 配置失败")
 		}
 		return out, nil
 	}
@@ -120,7 +121,7 @@ func (s *Service) loadConfigMap(ctx context.Context) (map[string]string, error) 
 	}
 	val, err := cache.Remember[map[string]string](ctx, s.Cache, configCacheKey, 5*time.Minute, loader)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取 CMS 配置失败")
+		return nil, dberr.Wrap(err, "读取 CMS 配置失败")
 	}
 	return val, nil
 }
@@ -225,7 +226,7 @@ func (s *Service) SaveConfig(ctx context.Context, input map[string]string) error
 			if _, err := tx.Exec(ctx, `INSERT INTO "cms_config" ("key","value","updated_at") VALUES ($1,$2::jsonb,$3)
 				ON CONFLICT ("key") DO UPDATE SET "value"=EXCLUDED."value", "updated_at"=EXCLUDED."updated_at"`,
 				it[0], it[1], now); err != nil {
-				return errs.Wrap(err, "internal_error", "保存 CMS 配置失败")
+				return dberr.Wrap(err, "保存 CMS 配置失败")
 			}
 		}
 		return nil
@@ -272,7 +273,7 @@ func textToJSONB(def ConfigDef, val string) (string, error) {
 	}
 	b, err := json.Marshal(val)
 	if err != nil {
-		return "", errs.Wrap(err, "internal_error", "序列化配置值失败")
+		return "", dberr.Wrap(err, "序列化配置值失败")
 	}
 	return string(b), nil
 }

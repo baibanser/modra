@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -26,7 +27,7 @@ const channelSelectSQL = `SELECT c."id",c."type",c."model_id",c."parent_id",COAL
 func (s *Service) ChannelFlat(ctx context.Context, sc *Scope) ([]Channel, error) {
 	rows, err := database.QueryAs[Channel](ctx, s.DB, channelSelectSQL+` ORDER BY c."weigh" DESC, c."id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询栏目失败")
+		return nil, dberr.Wrap(err, "查询栏目失败")
 	}
 	out := make([]Channel, 0, len(rows))
 	for _, ch := range rows {
@@ -113,7 +114,7 @@ func sortChannelTree(nodes []*Channel) {
 func (s *Service) GetChannel(ctx context.Context, id int64) (*Channel, error) {
 	rows, err := database.QueryAs[Channel](ctx, s.DB, channelSelectSQL+` WHERE c."id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询栏目失败")
+		return nil, dberr.Wrap(err, "查询栏目失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.NewError("cms.not_found", "栏目不存在")
@@ -130,13 +131,13 @@ func (s *Service) channelDescendants(ctx context.Context, id int64) (map[int64]b
 		SELECT c."id", t.depth+1 FROM "cms_channel" c INNER JOIN tree t ON c."parent_id"=t."id" WHERE t.depth < 64
 	) SELECT "id" FROM tree`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询子栏目失败")
+		return nil, dberr.Wrap(err, "查询子栏目失败")
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var cid int64
 		if err := rows.Scan(&cid); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取子栏目失败")
+			return nil, dberr.Wrap(err, "读取子栏目失败")
 		}
 		out[cid] = true
 	}
@@ -204,10 +205,14 @@ func (s *Service) SaveChannel(ctx context.Context, sc *Scope, in ChannelSaveInpu
 	if in.Diyname != "" {
 		rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_channel" WHERE "diyname"=$1 AND "id"<>$2 LIMIT 1`, in.Diyname, in.ID)
 		if err != nil {
-			return 0, errs.Wrap(err, "internal_error", "校验自定义名称失败")
+			return 0, dberr.Wrap(err, "校验自定义名称失败")
 		}
 		exists := rows.Next()
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "校验自定义名称失败")
+		}
 		if exists {
 			return 0, errs.NewError("cms.invalid", "自定义 URL 名称已经存在")
 		}
@@ -240,7 +245,7 @@ func (s *Service) SaveChannel(ctx context.Context, sc *Scope, in ChannelSaveInpu
 			in.Diyname, in.Outlink, in.LinkType, in.LinkID, in.Weigh, in.ChannelTpl, in.ListTpl, in.ShowTpl, in.Pagesize,
 			clamp01(in.IsContribute), clamp01(in.IsNav), clamp01(in.IsNewTab), now, in.Status)
 		if err != nil {
-			return 0, errs.Wrap(err, "internal_error", "更新栏目失败")
+			return 0, dberr.Wrap(err, "更新栏目失败")
 		}
 		return in.ID, nil
 	}
@@ -253,17 +258,17 @@ func (s *Service) SaveChannel(ctx context.Context, sc *Scope, in ChannelSaveInpu
 		in.Diyname, in.Outlink, in.LinkType, in.LinkID, in.Weigh, in.ChannelTpl, in.ListTpl, in.ShowTpl, in.Pagesize,
 		clamp01(in.IsContribute), clamp01(in.IsNav), clamp01(in.IsNewTab), now, in.Status)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增栏目失败")
+		return 0, dberr.Wrap(err, "新增栏目失败")
 	}
 	if rows.Next() {
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return 0, errs.Wrap(err, "internal_error", "读取栏目 ID 失败")
+			return 0, dberr.Wrap(err, "读取栏目 ID 失败")
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增栏目失败")
+		return 0, dberr.Wrap(err, "新增栏目失败")
 	}
 	return id, nil
 }
@@ -289,16 +294,20 @@ func (s *Service) DeleteChannels(ctx context.Context, sc *Scope, ids []int64) er
 			}
 			chRows, err := tx.Query(ctx, `SELECT 1 FROM "cms_channel" WHERE "id"=$1 FOR UPDATE`, id)
 			if err != nil {
-				return errs.Wrap(err, "internal_error", "查询栏目失败")
+				return dberr.Wrap(err, "查询栏目失败")
 			}
 			exists := chRows.Next()
+			iterErr := chRows.Err()
 			chRows.Close()
+			if iterErr != nil {
+				return dberr.Wrap(iterErr, "查询栏目失败")
+			}
 			if !exists {
 				return errs.NewError("cms.not_found", "栏目不存在")
 			}
 			children, err := countTx(ctx, tx, `SELECT count(*)::bigint FROM "cms_channel" WHERE "parent_id"=$1`, id)
 			if err != nil {
-				return errs.Wrap(err, "internal_error", "校验子栏目失败")
+				return dberr.Wrap(err, "校验子栏目失败")
 			}
 			if children > 0 {
 				return errs.NewError("cms.invalid", "请先删除子栏目")
@@ -306,7 +315,7 @@ func (s *Service) DeleteChannels(ctx context.Context, sc *Scope, ids []int64) er
 			archives, err := countTx(ctx, tx, `SELECT count(*)::bigint FROM "cms_archives"
 				WHERE "channel_id"=$1 OR $2 = ANY(string_to_array(COALESCE("channel_ids",''), ','))`, id, itoa64(id))
 			if err != nil {
-				return errs.Wrap(err, "internal_error", "校验栏目内容失败")
+				return dberr.Wrap(err, "校验栏目内容失败")
 			}
 			if archives > 0 {
 				return errs.NewError("cms.invalid", "栏目下存在内容，无法删除")
@@ -314,10 +323,10 @@ func (s *Service) DeleteChannels(ctx context.Context, sc *Scope, ids []int64) er
 		}
 		for _, id := range ids {
 			if _, err := tx.Exec(ctx, `DELETE FROM "cms_channel_admin" WHERE "channel_id"=$1`, id); err != nil {
-				return errs.Wrap(err, "internal_error", "删除栏目授权失败")
+				return dberr.Wrap(err, "删除栏目授权失败")
 			}
 			if _, err := tx.Exec(ctx, `DELETE FROM "cms_channel" WHERE "id"=$1`, id); err != nil {
-				return errs.Wrap(err, "internal_error", "删除栏目失败")
+				return dberr.Wrap(err, "删除栏目失败")
 			}
 		}
 		return nil
@@ -369,7 +378,7 @@ func (s *Service) MultiUpdateChannel(ctx context.Context, sc *Scope, ids []int64
 	args = append(args, nowUTC())
 	_, err := s.DB.Exec(ctx, `UPDATE "cms_channel" SET `+strings.Join(sets, ",")+` WHERE "id"=ANY($1::bigint[])`, args...)
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "批量更新栏目失败")
+		return dberr.Wrap(err, "批量更新栏目失败")
 	}
 	return nil
 }
@@ -391,14 +400,14 @@ func (s *Service) ChannelAdminList(ctx context.Context) ([]ChannelAdminRow, erro
 		FROM "admin" a LEFT JOIN "cms_channel_admin" ca ON ca."admin_id"=a."id"
 		WHERE a."status"='normal' GROUP BY a."id",a."username",a."nickname" ORDER BY a."id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询栏目授权失败")
+		return nil, dberr.Wrap(err, "查询栏目授权失败")
 	}
 	defer rows.Close()
 	out := make([]ChannelAdminRow, 0, 16)
 	for rows.Next() {
 		var r ChannelAdminRow
 		if err := rows.Scan(&r.ID, &r.Username, &r.Nickname, &r.ChannelIDs, &r.Count); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取栏目授权失败")
+			return nil, dberr.Wrap(err, "读取栏目授权失败")
 		}
 		out = append(out, r)
 	}
@@ -409,14 +418,14 @@ func (s *Service) ChannelAdminList(ctx context.Context) ([]ChannelAdminRow, erro
 func (s *Service) ChannelAdminSelected(ctx context.Context, adminID int64) ([]int64, error) {
 	rows, err := s.DB.Query(ctx, `SELECT "channel_id" FROM "cms_channel_admin" WHERE "admin_id"=$1 ORDER BY "channel_id"`, adminID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询栏目授权失败")
+		return nil, dberr.Wrap(err, "查询栏目授权失败")
 	}
 	defer rows.Close()
 	out := make([]int64, 0, 8)
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取栏目授权失败")
+			return nil, dberr.Wrap(err, "读取栏目授权失败")
 		}
 		out = append(out, id)
 	}
@@ -447,12 +456,12 @@ func (s *Service) SaveChannelAdmin(ctx context.Context, adminID int64, channelID
 	}
 	return s.DB.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM "cms_channel_admin" WHERE "admin_id"=$1`, adminID); err != nil {
-			return errs.Wrap(err, "internal_error", "清空栏目授权失败")
+			return dberr.Wrap(err, "清空栏目授权失败")
 		}
 		for _, cid := range clean {
 			if _, err := tx.Exec(ctx, `INSERT INTO "cms_channel_admin" ("admin_id","channel_id") VALUES ($1,$2)
 				ON CONFLICT ("admin_id","channel_id") DO NOTHING`, adminID, cid); err != nil {
-				return errs.Wrap(err, "internal_error", "保存栏目授权失败")
+				return dberr.Wrap(err, "保存栏目授权失败")
 			}
 		}
 		return nil
@@ -462,7 +471,7 @@ func (s *Service) SaveChannelAdmin(ctx context.Context, adminID int64, channelID
 func (s *Service) channelExists(ctx context.Context, id int64) (bool, error) {
 	rows, err := s.DB.Query(ctx, `SELECT 1 FROM "cms_channel" WHERE "id"=$1`, id)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "查询栏目失败")
+		return false, dberr.Wrap(err, "查询栏目失败")
 	}
 	defer rows.Close()
 	ok := rows.Next()
@@ -475,7 +484,7 @@ func (s *Service) RemoveChannelAdmin(ctx context.Context, adminIDs []int64) erro
 		return errs.NewError("cms.invalid", "请选择管理员")
 	}
 	if _, err := s.DB.Exec(ctx, `DELETE FROM "cms_channel_admin" WHERE "admin_id"=ANY($1::bigint[])`, adminIDs); err != nil {
-		return errs.Wrap(err, "internal_error", "移除栏目授权失败")
+		return dberr.Wrap(err, "移除栏目授权失败")
 	}
 	return nil
 }
@@ -484,33 +493,36 @@ func (s *Service) RemoveChannelAdmin(ctx context.Context, adminIDs []int64) erro
 func (s *Service) GetPageContent(ctx context.Context, sc *Scope, pageID int64) (string, error) {
 	chRows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_channel" WHERE "type"='page' AND "linkid"=$1 LIMIT 1`, pageID)
 	if err != nil {
-		return "", errs.Wrap(err, "internal_error", "查询单页所属栏目失败")
+		return "", dberr.Wrap(err, "查询单页所属栏目失败")
 	}
 	var channelID int64
 	if chRows.Next() {
 		if err := chRows.Scan(&channelID); err != nil {
 			chRows.Close()
-			return "", errs.Wrap(err, "internal_error", "读取单页所属栏目失败")
+			return "", dberr.Wrap(err, "读取单页所属栏目失败")
 		}
 	}
 	chRows.Close()
 	if err := chRows.Err(); err != nil {
-		return "", errs.Wrap(err, "internal_error", "读取单页所属栏目失败")
+		return "", dberr.Wrap(err, "读取单页所属栏目失败")
 	}
 	if err := s.RequireChannel(sc, channelID); err != nil {
 		return "", err
 	}
 	rows, err := s.DB.Query(ctx, `SELECT COALESCE("content",'') FROM "cms_page" WHERE "id"=$1 AND "deletetime" IS NULL AND "status"='normal'`, pageID)
 	if err != nil {
-		return "", errs.Wrap(err, "internal_error", "查询单页内容失败")
+		return "", dberr.Wrap(err, "查询单页内容失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return "", dberr.Wrap(err, "查询单页内容失败")
+		}
 		return "", nil
 	}
 	var content string
 	if err := rows.Scan(&content); err != nil {
-		return "", errs.Wrap(err, "internal_error", "读取单页内容失败")
+		return "", dberr.Wrap(err, "读取单页内容失败")
 	}
 	return content, rows.Err()
 }

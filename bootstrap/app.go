@@ -236,7 +236,12 @@ func New() (*risego.App, *database.DB, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		db = database.New(pool) // 默认严格读取范围（ADR-086）
+		var dbOpts []database.DBOption
+		// 开发环境开启事务误用守卫：事务闭包内若误用 db 而非 tx 立即报错（v2.1.6 覆盖 Raw/Query/Exec）。
+		if adminCfg.AppDebug {
+			dbOpts = append(dbOpts, database.WithDebugTxGuard())
+		}
+		db = database.New(pool, dbOpts...) // 默认严格读取范围（ADR-086）
 		opts = append(opts, risego.WithDB(db))
 	}
 	// 页面模板：view 下按相对路径命名（index/index → index/index.html）。

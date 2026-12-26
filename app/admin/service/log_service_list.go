@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -36,12 +37,12 @@ func (s *LogService) List(ctx context.Context, p query.Params) (*LogListResult, 
 	var total int64
 	rows, err := s.db.Query(ctx, `SELECT count(*)::bigint FROM "admin_log"`+where, sql.Args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计管理员日志失败")
+		return nil, dberr.Wrap(err, "统计管理员日志失败")
 	}
 	if rows.Next() {
 		if err := rows.Scan(&total); err != nil {
 			rows.Close()
-			return nil, errs.Wrap(err, "internal_error", "读取管理员日志数量失败")
+			return nil, dberr.Wrap(err, "读取管理员日志数量失败")
 		}
 	}
 	rows.Close()
@@ -56,7 +57,7 @@ func (s *LogService) List(ctx context.Context, p query.Params) (*LogListResult, 
 		FROM "admin_log"` + where + ` ORDER BY ` + sql.OrderBy + `, "id" DESC LIMIT ` + limitPh + ` OFFSET ` + offsetPh
 	list, err := s.db.Query(ctx, q, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员日志失败")
+		return nil, dberr.Wrap(err, "查询管理员日志失败")
 	}
 	defer list.Close()
 	out := make([]map[string]any, 0, sql.Limit)
@@ -65,7 +66,7 @@ func (s *LogService) List(ctx context.Context, p query.Params) (*LogListResult, 
 		var username, title, url, ip, ua string
 		var ct *time.Time
 		if err := list.Scan(&id, &adminID, &username, &title, &url, &ip, &ua, &ct); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取管理员日志失败")
+			return nil, dberr.Wrap(err, "读取管理员日志失败")
 		}
 		out = append(out, map[string]any{
 			"id": id, "admin_id": adminID, "username": username, "title": title, "url": url,
@@ -80,17 +81,23 @@ func (s *LogService) Detail(ctx context.Context, id int64) (map[string]any, erro
 	rows, err := s.db.Query(ctx, `SELECT "id","admin_id",COALESCE("username",''),COALESCE("title",''),COALESCE("url",''),
 		COALESCE("content",''),COALESCE("ip",''),COALESCE("useragent",''),"createtime" FROM "admin_log" WHERE "id"=$1 LIMIT 1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询日志详情失败")
+		return nil, dberr.Wrap(err, "查询日志详情失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, dberr.Wrap(err, "查询日志详情失败")
+		}
 		return nil, errs.ErrNotFound.WithMessage("未找到记录")
 	}
 	var rid, adminID int64
 	var username, title, url, content, ip, ua string
 	var ct *time.Time
 	if err := rows.Scan(&rid, &adminID, &username, &title, &url, &content, &ip, &ua, &ct); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取日志详情失败")
+		return nil, dberr.Wrap(err, "读取日志详情失败")
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dberr.Wrap(err, "读取日志详情失败")
 	}
 	return map[string]any{
 		"id": rid, "admin_id": adminID, "username": username, "title": title, "url": url,
@@ -103,7 +110,7 @@ func (s *LogService) Delete(ctx context.Context, ids []int64, all bool) (int64, 
 	if all {
 		r, err := s.db.Exec(ctx, `DELETE FROM "admin_log"`)
 		if err != nil {
-			return 0, errs.Wrap(err, "internal_error", "清空管理员日志失败")
+			return 0, dberr.Wrap(err, "清空管理员日志失败")
 		}
 		return r.RowsAffected(), nil
 	}
@@ -112,7 +119,7 @@ func (s *LogService) Delete(ctx context.Context, ids []int64, all bool) (int64, 
 	}
 	r, err := s.db.Exec(ctx, `DELETE FROM "admin_log" WHERE "id" = ANY($1::bigint[])`, ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "删除管理员日志失败")
+		return 0, dberr.Wrap(err, "删除管理员日志失败")
 	}
 	return r.RowsAffected(), nil
 }

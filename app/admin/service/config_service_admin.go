@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -184,7 +185,7 @@ func (s *ConfigService) allRows(ctx context.Context) ([]ConfigRow, error) {
 		COALESCE("type",''),COALESCE("visible",''),COALESCE("value",''),COALESCE("content",''),COALESCE("rule",''),
 		COALESCE("extend",''),COALESCE("setting",'') FROM "config" ORDER BY "id" ASC`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询配置失败")
+		return nil, dberr.Wrap(err, "查询配置失败")
 	}
 	defer rows.Close()
 	out := make([]ConfigRow, 0, 32)
@@ -192,7 +193,7 @@ func (s *ConfigService) allRows(ctx context.Context) ([]ConfigRow, error) {
 		var r ConfigRow
 		if err := rows.Scan(&r.ID, &r.Name, &r.GroupKey, &r.Title, &r.Tip, &r.Type, &r.Visible, &r.Value, &r.Content,
 			&r.Rule, &r.Extend, &r.Setting); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取配置失败")
+			return nil, dberr.Wrap(err, "读取配置失败")
 		}
 		out = append(out, r)
 	}
@@ -283,7 +284,7 @@ func (s *ConfigService) SaveValues(ctx context.Context, row map[string]string) e
 	err = s.db.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
 		for _, name := range names {
 			if _, err := tx.Exec(ctx, `UPDATE "config" SET "value"=$1 WHERE "name"=$2`, row[name], name); err != nil {
-				return errs.Wrap(err, "internal_error", "保存配置失败")
+				return dberr.Wrap(err, "保存配置失败")
 			}
 		}
 		return nil
@@ -466,18 +467,25 @@ func (s *ConfigService) AddConfig(ctx context.Context, in ConfigSaveInput) (int6
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING "id"`,
 		in.Name, in.GroupKey, in.Title, in.Tip, in.Type, in.Visible, in.Value, in.Content, in.Rule, in.Extend, in.Setting)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增配置失败")
+		return 0, dberr.Wrap(err, "新增配置失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		iterErr := rows.Err()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "新增配置失败")
+		}
 		return 0, errs.NewError("internal_error", "新增配置失败")
 	}
 	var id int64
 	if err := rows.Scan(&id); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "读取配置 ID 失败")
+		return 0, dberr.Wrap(err, "读取配置 ID 失败")
+	}
+	if err := rows.Err(); err != nil {
+		return 0, dberr.Wrap(err, "新增配置失败")
 	}
 	s.Invalidate(ctx)
-	return id, rows.Err()
+	return id, nil
 }
 
 // EditGet 返回配置项元数据。
@@ -506,7 +514,7 @@ func (s *ConfigService) EditConfig(ctx context.Context, id int64, in ConfigSaveI
 	if _, err := s.db.Exec(ctx, `UPDATE "config" SET "name"=$1,"group_key"=$2,"title"=$3,"tip"=$4,"type"=$5,"visible"=$6,
 		"value"=$7,"content"=$8,"rule"=$9,"extend"=$10,"setting"=$11 WHERE "id"=$12`,
 		in.Name, in.GroupKey, in.Title, in.Tip, in.Type, in.Visible, in.Value, in.Content, in.Rule, in.Extend, in.Setting, id); err != nil {
-		return errs.Wrap(err, "internal_error", "保存配置失败")
+		return dberr.Wrap(err, "保存配置失败")
 	}
 	s.Invalidate(ctx)
 	return nil
@@ -519,7 +527,7 @@ func (s *ConfigService) DelConfig(ctx context.Context, ids []int64) (int64, erro
 	}
 	r, err := s.db.Exec(ctx, `DELETE FROM "config" WHERE "id" = ANY($1::bigint[])`, ids)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "删除配置失败")
+		return 0, dberr.Wrap(err, "删除配置失败")
 	}
 	s.Invalidate(ctx)
 	return r.RowsAffected(), nil
@@ -529,7 +537,7 @@ func (s *ConfigService) DelConfig(ctx context.Context, ids []int64) (int64, erro
 func (s *ConfigService) ExistsName(ctx context.Context, name string, excludeID int64) (bool, error) {
 	n, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "config" WHERE lower("name")=lower($1) AND "id"<>$2`, strings.TrimSpace(name), excludeID)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "校验变量名失败")
+		return false, dberr.Wrap(err, "校验变量名失败")
 	}
 	return n > 0, nil
 }
@@ -557,14 +565,14 @@ func (s *ConfigService) TableList(ctx context.Context) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT table_name FROM information_schema.tables
 		WHERE table_schema=current_schema() AND table_name = ANY($1::text[]) ORDER BY table_name`, configTables)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询数据表失败")
+		return nil, dberr.Wrap(err, "查询数据表失败")
 	}
 	defer rows.Close()
 	out := make([]string, 0, len(configTables))
 	for rows.Next() {
 		var t string
 		if err := rows.Scan(&t); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取数据表失败")
+			return nil, dberr.Wrap(err, "读取数据表失败")
 		}
 		out = append(out, t)
 	}
@@ -579,14 +587,14 @@ func (s *ConfigService) FieldsList(ctx context.Context, table string) ([]string,
 	rows, err := s.db.Query(ctx, `SELECT column_name FROM information_schema.columns
 		WHERE table_schema=current_schema() AND table_name=$1 ORDER BY ordinal_position`, table)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询表字段失败")
+		return nil, dberr.Wrap(err, "查询表字段失败")
 	}
 	defer rows.Close()
 	out := make([]string, 0, 24)
 	for rows.Next() {
 		var c string
 		if err := rows.Scan(&c); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取表字段失败")
+			return nil, dberr.Wrap(err, "读取表字段失败")
 		}
 		if sensitiveConfigColumn(c) {
 			continue
@@ -647,7 +655,7 @@ func (s *ConfigService) ConfigSelectPage(ctx context.Context, configID int64, ke
 	}
 	total, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "`+setting.Table+`"`+where, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "统计远程搜索数据失败")
+		return nil, dberr.Wrap(err, "统计远程搜索数据失败")
 	}
 	qargs := append([]any{}, args...)
 	lp := addArg(&qargs, limit)
@@ -655,14 +663,14 @@ func (s *ConfigService) ConfigSelectPage(ctx context.Context, configID int64, ke
 	rows, err := s.db.Query(ctx, fmt.Sprintf(`SELECT CAST("%s" AS TEXT) AS id, CAST("%s" AS TEXT) AS name FROM "%s"`,
 		setting.PrimaryKey, setting.Field, setting.Table)+where+` ORDER BY "`+setting.Table+`"."`+setting.PrimaryKey+`" ASC LIMIT `+lp+` OFFSET `+op, qargs...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询远程搜索数据失败")
+		return nil, dberr.Wrap(err, "查询远程搜索数据失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, limit)
 	for rows.Next() {
 		var id, name string
 		if err := rows.Scan(&id, &name); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取远程搜索数据失败")
+			return nil, dberr.Wrap(err, "读取远程搜索数据失败")
 		}
 		out = append(out, map[string]any{"id": id, "name": name})
 	}

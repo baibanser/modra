@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -32,7 +33,7 @@ func (s *Service) TagList(ctx context.Context, p query.Params) (int64, []map[str
 	countSQL := `SELECT count(*)::bigint FROM "cms_tag"` + where
 	rows, err := s.DB.Query(ctx, countSQL, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询标签总数失败")
+		return 0, nil, dberr.Wrap(err, "查询标签总数失败")
 	}
 	var total int64
 	if rows.Next() {
@@ -40,7 +41,7 @@ func (s *Service) TagList(ctx context.Context, p query.Params) (int64, []map[str
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询标签总数失败")
+		return 0, nil, dberr.Wrap(err, "查询标签总数失败")
 	}
 	order := sql.OrderBy
 	if order == "" {
@@ -56,7 +57,7 @@ func (s *Service) TagList(ctx context.Context, p query.Params) (int64, []map[str
 		FROM "cms_tag"%s ORDER BY %s LIMIT $%d OFFSET $%d`, where, order, len(sql.Args)+1, len(sql.Args)+2)
 	listRows, err := s.DB.Query(ctx, listSQL, args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询标签失败")
+		return 0, nil, dberr.Wrap(err, "查询标签失败")
 	}
 	defer listRows.Close()
 	cols := listRows.Columns()
@@ -64,7 +65,7 @@ func (s *Service) TagList(ctx context.Context, p query.Params) (int64, []map[str
 	for listRows.Next() {
 		vals, err := listRows.Values()
 		if err != nil {
-			return 0, nil, errs.Wrap(err, "internal_error", "读取标签失败")
+			return 0, nil, dberr.Wrap(err, "读取标签失败")
 		}
 		m := make(map[string]any, len(cols))
 		for i, c := range cols {
@@ -108,10 +109,14 @@ func (s *Service) SaveTag(ctx context.Context, in TagSaveInput) (int64, error) {
 	}
 	rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_tag" WHERE "name"=$1 AND "id"<>$2 LIMIT 1`, in.Name, in.ID)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "校验标签名称失败")
+		return 0, dberr.Wrap(err, "校验标签名称失败")
 	}
 	dup := rows.Next()
+	iterErr := rows.Err()
 	rows.Close()
+	if iterErr != nil {
+		return 0, dberr.Wrap(iterErr, "校验标签名称失败")
+	}
 	if dup {
 		return 0, errs.NewError("cms.invalid", "标签名称已经存在")
 	}
@@ -121,7 +126,7 @@ func (s *Service) SaveTag(ctx context.Context, in TagSaveInput) (int64, error) {
 			"autolink"=$6,"status"=$7,"updatetime"=$8 WHERE "id"=$1`,
 			in.ID, in.Name, in.SeoTitle, in.Keywords, in.Description, clamp01(in.AutoLink), in.Status, now)
 		if err != nil {
-			return 0, errs.Wrap(err, "internal_error", "更新标签失败")
+			return 0, dberr.Wrap(err, "更新标签失败")
 		}
 		return in.ID, nil
 	}
@@ -130,17 +135,17 @@ func (s *Service) SaveTag(ctx context.Context, in TagSaveInput) (int64, error) {
 		VALUES ($1,0,$2,$3,$4,$5,$6,$6,$7) RETURNING "id"`,
 		in.Name, in.SeoTitle, in.Keywords, in.Description, clamp01(in.AutoLink), now, in.Status)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增标签失败")
+		return 0, dberr.Wrap(err, "新增标签失败")
 	}
 	if r.Next() {
 		if err := r.Scan(&id); err != nil {
 			r.Close()
-			return 0, errs.Wrap(err, "internal_error", "读取标签 ID 失败")
+			return 0, dberr.Wrap(err, "读取标签 ID 失败")
 		}
 	}
 	r.Close()
 	if err := r.Err(); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增标签失败")
+		return 0, dberr.Wrap(err, "新增标签失败")
 	}
 	return id, nil
 }
@@ -152,10 +157,10 @@ func (s *Service) DeleteTags(ctx context.Context, ids []int64) error {
 	}
 	return s.DB.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM "cms_taggable" WHERE "tag_id"=ANY($1::bigint[])`, ids); err != nil {
-			return errs.Wrap(err, "internal_error", "删除标签关联失败")
+			return dberr.Wrap(err, "删除标签关联失败")
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM "cms_tag" WHERE "id"=ANY($1::bigint[])`, ids); err != nil {
-			return errs.Wrap(err, "internal_error", "删除标签失败")
+			return dberr.Wrap(err, "删除标签失败")
 		}
 		return nil
 	})
@@ -187,7 +192,7 @@ func (s *Service) MultiUpdateTags(ctx context.Context, ids []int64, fields map[s
 		return errs.NewError("cms.invalid", "没有可更新的字段")
 	}
 	if _, err := s.DB.Exec(ctx, `UPDATE "cms_tag" SET `+strings.Join(sets, ",")+` WHERE "id"=ANY($1::bigint[])`, args...); err != nil {
-		return errs.Wrap(err, "internal_error", "批量更新标签失败")
+		return dberr.Wrap(err, "批量更新标签失败")
 	}
 	return nil
 }
@@ -203,7 +208,7 @@ func (s *Service) TagSelectList(ctx context.Context, keyword string) ([]map[stri
 		rows, err = s.DB.Query(ctx, `SELECT "id","name","nums" FROM "cms_tag" WHERE "status"='normal' AND "name" ILIKE $1 ORDER BY "nums" DESC, "id" DESC LIMIT 50`, "%"+keyword+"%")
 	}
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询标签失败")
+		return nil, dberr.Wrap(err, "查询标签失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, 16)
@@ -211,7 +216,7 @@ func (s *Service) TagSelectList(ctx context.Context, keyword string) ([]map[stri
 		var id, nums int64
 		var name string
 		if err := rows.Scan(&id, &name, &nums); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取标签失败")
+			return nil, dberr.Wrap(err, "读取标签失败")
 		}
 		out = append(out, map[string]any{"id": id, "name": name, "nums": nums})
 	}
@@ -242,7 +247,7 @@ func (s *Service) SyncArchiveTagsTx(ctx context.Context, tx *database.Tx, archiv
 	// 旧关联
 	oldRows, err := tx.Query(ctx, `SELECT "tag_id" FROM "cms_taggable" WHERE "archives_id"=$1`, archivesID)
 	if err != nil {
-		return "", errs.Wrap(err, "internal_error", "查询标签关联失败")
+		return "", dberr.Wrap(err, "查询标签关联失败")
 	}
 	for oldRows.Next() {
 		var tid int64
@@ -252,10 +257,10 @@ func (s *Service) SyncArchiveTagsTx(ctx context.Context, tx *database.Tx, archiv
 	}
 	oldRows.Close()
 	if err := oldRows.Err(); err != nil {
-		return "", errs.Wrap(err, "internal_error", "查询标签关联失败")
+		return "", dberr.Wrap(err, "查询标签关联失败")
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM "cms_taggable" WHERE "archives_id"=$1`, archivesID); err != nil {
-		return "", errs.Wrap(err, "internal_error", "清理标签关联失败")
+		return "", dberr.Wrap(err, "清理标签关联失败")
 	}
 	now := nowUTC()
 	tagIDs := make([]int64, 0, len(clean))
@@ -265,22 +270,26 @@ func (s *Service) SyncArchiveTagsTx(ctx context.Context, tx *database.Tx, archiv
 			ON CONFLICT ("name") DO UPDATE SET "updatetime"=EXCLUDED."updatetime"
 			RETURNING "id"`, name, now)
 		if err != nil {
-			return "", errs.Wrap(err, "internal_error", "写入标签失败")
+			return "", dberr.Wrap(err, "写入标签失败")
 		}
 		var tid int64
 		if rows.Next() {
 			if err := rows.Scan(&tid); err != nil {
 				rows.Close()
-				return "", errs.Wrap(err, "internal_error", "读取标签 ID 失败")
+				return "", dberr.Wrap(err, "读取标签 ID 失败")
 			}
 		}
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return "", dberr.Wrap(iterErr, "写入标签失败")
+		}
 		if tid > 0 {
 			tagIDs = append(tagIDs, tid)
 			affected[tid] = true
 			if _, err := tx.Exec(ctx, `INSERT INTO "cms_taggable" ("tag_id","archives_id","createtime")
 				VALUES ($1,$2,$3) ON CONFLICT ("tag_id","archives_id") DO NOTHING`, tid, archivesID, now); err != nil {
-				return "", errs.Wrap(err, "internal_error", "写入标签关联失败")
+				return "", dberr.Wrap(err, "写入标签关联失败")
 			}
 		}
 	}
@@ -288,7 +297,7 @@ func (s *Service) SyncArchiveTagsTx(ctx context.Context, tx *database.Tx, archiv
 		if _, err := tx.Exec(ctx, `UPDATE "cms_tag" SET "nums"=(
 			SELECT count(*) FROM "cms_taggable" WHERE "tag_id"=$1
 		) WHERE "id"=$1`, tid); err != nil {
-			return "", errs.Wrap(err, "internal_error", "更新标签计数失败")
+			return "", dberr.Wrap(err, "更新标签计数失败")
 		}
 	}
 	return strings.Join(clean, ","), nil

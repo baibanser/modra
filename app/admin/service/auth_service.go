@@ -14,6 +14,7 @@ import (
 	"github.com/baibanser/modra/app/admin/model"
 	"github.com/baibanser/modra/app/admin/settings"
 	"github.com/baibanser/modra/app/common/captcha"
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/password"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -112,11 +113,11 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*LoginOutput, e
 
 	token, err := randomToken()
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "生成登录令牌失败")
+		return nil, dberr.Wrap(err, "生成登录令牌失败")
 	}
 	if _, err := s.db.Exec(ctx, `UPDATE "admin" SET "loginfailure"=0, "logintime"=$1, "loginip"=$2, "token"=$3, "updatetime"=$1 WHERE "id"=$4`,
 		now, in.IP, token, admin.ID); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "更新登录状态失败")
+		return nil, dberr.Wrap(err, "更新登录状态失败")
 	}
 	admin.LoginFailure = 0
 	admin.LoginTime = &now
@@ -244,7 +245,7 @@ func (s *AuthService) findAdmin(ctx context.Context, where string, arg any) (*mo
 		COALESCE("loginip",''),"createtime","updatetime",COALESCE("token",''),"status"
 		FROM "admin" WHERE `+where+` LIMIT 1`, arg)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员失败")
+		return nil, dberr.Wrap(err, "查询管理员失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
@@ -253,7 +254,7 @@ func (s *AuthService) findAdmin(ctx context.Context, where string, arg any) (*mo
 	var a model.Admin
 	if err := rows.Scan(&a.ID, &a.Username, &a.Nickname, &a.Password, &a.Avatar, &a.Email, &a.Mobile,
 		&a.LoginFailure, &a.LoginTime, &a.LoginIP, &a.CreateTime, &a.UpdateTime, &a.Token, &a.Status); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取管理员失败")
+		return nil, dberr.Wrap(err, "读取管理员失败")
 	}
 	return &a, rows.Err()
 }
@@ -294,14 +295,14 @@ func truncate(s string, max int) string {
 func (s *AuthService) GroupIDs(ctx context.Context, adminID int64) ([]int64, error) {
 	rows, err := s.db.Query(ctx, `SELECT "group_id" FROM "auth_group_access" WHERE "admin_id"=$1 ORDER BY "group_id"`, adminID)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询管理员角色组失败")
+		return nil, dberr.Wrap(err, "查询管理员角色组失败")
 	}
 	defer rows.Close()
 	out := make([]int64, 0, 4)
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取管理员角色组失败")
+			return nil, dberr.Wrap(err, "读取管理员角色组失败")
 		}
 		out = append(out, id)
 	}

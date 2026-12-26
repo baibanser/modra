@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"github.com/baibanser/modra/app/admin/service"
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/response"
 	"github.com/baibanser/risego/v2"
 	"github.com/baibanser/risego/v2/database"
-	"github.com/baibanser/risego/v2/errs"
 )
 
 // AjaxController 提供清除缓存、分类/地区联动、文件图标等辅助接口。
@@ -56,7 +56,7 @@ func (ctl *AjaxController) Category(c *risego.Context) error {
 	q += ` ORDER BY "weigh" DESC, "id" ASC`
 	rows, err := ctl.db.Query(c.Request().Context(), q, args...)
 	if err != nil {
-		return response.Error(c, errs.Wrap(err, "internal_error", "查询分类联动失败"))
+		return response.Error(c, dberr.Wrap(err, "查询分类联动失败"))
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0)
@@ -64,9 +64,12 @@ func (ctl *AjaxController) Category(c *risego.Context) error {
 		var id int64
 		var name string
 		if err := rows.Scan(&id, &name); err != nil {
-			return response.Error(c, errs.Wrap(err, "internal_error", "读取分类联动失败"))
+			return response.Error(c, dberr.Wrap(err, "读取分类联动失败"))
 		}
 		out = append(out, map[string]any{"value": id, "name": name})
+	}
+	if err := rows.Err(); err != nil {
+		return response.Error(c, dberr.Wrap(err, "读取分类联动失败"))
 	}
 	return response.Success(c, "", out)
 }
@@ -94,7 +97,7 @@ func (ctl *AjaxController) Area(c *risego.Context) error {
 	}
 	rows, err := ctl.db.Query(c.Request().Context(), `SELECT "id",COALESCE("name",'') FROM "area" WHERE "pid"=$1 ORDER BY "id" ASC`, pid)
 	if err != nil {
-		return response.Error(c, errs.Wrap(err, "internal_error", "查询地区失败"))
+		return response.Error(c, dberr.Wrap(err, "查询地区失败"))
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0)
@@ -102,9 +105,12 @@ func (ctl *AjaxController) Area(c *risego.Context) error {
 		var id int64
 		var name string
 		if err := rows.Scan(&id, &name); err != nil {
-			return response.Error(c, errs.Wrap(err, "internal_error", "读取地区失败"))
+			return response.Error(c, dberr.Wrap(err, "读取地区失败"))
 		}
 		out = append(out, map[string]any{"value": id, "name": name})
+	}
+	if err := rows.Err(); err != nil {
+		return response.Error(c, dberr.Wrap(err, "读取地区失败"))
 	}
 	return response.Success(c, "", out)
 }

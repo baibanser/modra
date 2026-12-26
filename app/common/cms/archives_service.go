@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -253,7 +254,7 @@ func (s *Service) ArchiveList(ctx context.Context, sc *Scope, lp ArchiveListPara
 	countSQL := `SELECT count(*)::bigint FROM ` + from + where
 	crows, err := s.DB.Query(ctx, countSQL, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询内容总数失败")
+		return 0, nil, dberr.Wrap(err, "查询内容总数失败")
 	}
 	var total int64
 	if crows.Next() {
@@ -261,7 +262,7 @@ func (s *Service) ArchiveList(ctx context.Context, sc *Scope, lp ArchiveListPara
 	}
 	crows.Close()
 	if err := crows.Err(); err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询内容总数失败")
+		return 0, nil, dberr.Wrap(err, "查询内容总数失败")
 	}
 
 	order := sql.OrderBy
@@ -277,7 +278,7 @@ func (s *Service) ArchiveList(ctx context.Context, sc *Scope, lp ArchiveListPara
 		strings.Join(selectParts, ","), from, where, order, len(sql.Args)+1, len(sql.Args)+2)
 	rows, err := s.DB.Query(ctx, listSQL, args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询内容失败")
+		return 0, nil, dberr.Wrap(err, "查询内容失败")
 	}
 	cols := rows.Columns()
 	out := make([]map[string]any, 0, sql.Limit)
@@ -285,7 +286,7 @@ func (s *Service) ArchiveList(ctx context.Context, sc *Scope, lp ArchiveListPara
 		vals, err := rows.Values()
 		if err != nil {
 			rows.Close()
-			return 0, nil, errs.Wrap(err, "internal_error", "读取内容失败")
+			return 0, nil, dberr.Wrap(err, "读取内容失败")
 		}
 		m := make(map[string]any, len(cols)+4)
 		for i, c := range cols {
@@ -302,7 +303,7 @@ func (s *Service) ArchiveList(ctx context.Context, sc *Scope, lp ArchiveListPara
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return 0, nil, errs.Wrap(err, "internal_error", "读取内容失败")
+		return 0, nil, dberr.Wrap(err, "读取内容失败")
 	}
 	rows.Close()
 	// 主结果集关闭后再查名称映射，避免嵌套占用连接池（对齐审查报告 H1）。
@@ -342,7 +343,7 @@ func asInt64(v any) (int64, bool) {
 func (s *Service) channelNameMap(ctx context.Context) (map[int64]string, error) {
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("name",'') FROM "cms_channel"`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询栏目名称失败")
+		return nil, dberr.Wrap(err, "查询栏目名称失败")
 	}
 	defer rows.Close()
 	out := map[int64]string{}
@@ -359,7 +360,7 @@ func (s *Service) channelNameMap(ctx context.Context) (map[int64]string, error) 
 func (s *Service) modelNameMap(ctx context.Context) (map[int64]string, error) {
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("name",'') FROM "cms_model"`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询模型名称失败")
+		return nil, dberr.Wrap(err, "查询模型名称失败")
 	}
 	defer rows.Close()
 	out := map[int64]string{}
@@ -396,18 +397,26 @@ func (s *Service) ArchiveDetail(ctx context.Context, sc *Scope, id int64) (map[s
 	// 先取主表关键字段用于范围判定。
 	rows, err := s.DB.Query(ctx, `SELECT "channel_id","model_id" FROM "cms_archives" WHERE "id"=$1`, id)
 	if err != nil {
-		return nil, nil, errs.Wrap(err, "internal_error", "查询内容失败")
+		return nil, nil, dberr.Wrap(err, "查询内容失败")
 	}
 	var channelID, modelID int64
 	if !rows.Next() {
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return nil, nil, dberr.Wrap(iterErr, "查询内容失败")
+		}
 		return nil, nil, errs.NewError("cms.not_found", "内容不存在")
 	}
 	if err := rows.Scan(&channelID, &modelID); err != nil {
 		rows.Close()
-		return nil, nil, errs.Wrap(err, "internal_error", "读取内容失败")
+		return nil, nil, dberr.Wrap(err, "读取内容失败")
 	}
+	iterErr := rows.Err()
 	rows.Close()
+	if iterErr != nil {
+		return nil, nil, dberr.Wrap(iterErr, "读取内容失败")
+	}
 	if sc != nil && !sc.All && !sc.Can(channelID) {
 		return nil, nil, errs.NewError("cms.forbidden", "你没有权限操作该内容")
 	}
@@ -435,15 +444,21 @@ func (s *Service) ArchiveDetail(ctx context.Context, sc *Scope, id int64) (map[s
 	detailSQL := `SELECT ` + strings.Join(selectParts, ",") + ` FROM ` + from + ` WHERE a."id"=$1`
 	drows, err := s.DB.Query(ctx, detailSQL, id)
 	if err != nil {
-		return nil, nil, errs.Wrap(err, "internal_error", "查询内容详情失败")
+		return nil, nil, dberr.Wrap(err, "查询内容详情失败")
 	}
 	defer drows.Close()
 	if !drows.Next() {
+		if err := drows.Err(); err != nil {
+			return nil, nil, dberr.Wrap(err, "读取内容详情失败")
+		}
 		return nil, nil, errs.NewError("cms.not_found", "内容不存在")
 	}
 	vals, err := drows.Values()
 	if err != nil {
-		return nil, nil, errs.Wrap(err, "internal_error", "读取内容详情失败")
+		return nil, nil, dberr.Wrap(err, "读取内容详情失败")
+	}
+	if err := drows.Err(); err != nil {
+		return nil, nil, dberr.Wrap(err, "读取内容详情失败")
 	}
 	cols := drows.Columns()
 	row := make(map[string]any, len(cols))
@@ -602,18 +617,26 @@ func (s *Service) SaveArchive(ctx context.Context, actor Actor, sc *Scope, in Ar
 	if in.ID > 0 {
 		rows, err := s.DB.Query(ctx, `SELECT "channel_id","model_id","publishtime","status","diyname" FROM "cms_archives" WHERE "id"=$1`, in.ID)
 		if err != nil {
-			return 0, errs.Wrap(err, "internal_error", "查询内容失败")
+			return 0, dberr.Wrap(err, "查询内容失败")
 		}
 		if !rows.Next() {
+			iterErr := rows.Err()
 			rows.Close()
+			if iterErr != nil {
+				return 0, dberr.Wrap(iterErr, "查询内容失败")
+			}
 			return 0, errs.NewError("cms.not_found", "内容不存在")
 		}
 		var pub *time.Time
 		if err := rows.Scan(&oldChannelID, &oldModelID, &pub, &oldStatus, &oldDiyname); err != nil {
 			rows.Close()
-			return 0, errs.Wrap(err, "internal_error", "读取内容失败")
+			return 0, dberr.Wrap(err, "读取内容失败")
 		}
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "读取内容失败")
+		}
 		oldPublish = pub
 		if oldModelID != ch.ModelID {
 			return 0, errs.NewError("cms.invalid", "仅支持在同一模型的栏目间移动内容")
@@ -711,11 +734,19 @@ func (s *Service) SaveArchive(ctx context.Context, actor Actor, sc *Scope, in Ar
 	createBy := ""
 	if actor.AdminID > 0 {
 		rows, err := s.DB.Query(ctx, `SELECT COALESCE("username",'') FROM "admin" WHERE "id"=$1`, actor.AdminID)
-		if err == nil {
-			if rows.Next() {
-				_ = rows.Scan(&createBy)
+		if err != nil {
+			return 0, dberr.Wrap(err, "查询创建人失败")
+		}
+		if rows.Next() {
+			if err := rows.Scan(&createBy); err != nil {
+				rows.Close()
+				return 0, dberr.Wrap(err, "读取创建人失败")
 			}
-			rows.Close()
+		}
+		iterErr := rows.Err()
+		rows.Close()
+		if iterErr != nil {
+			return 0, dberr.Wrap(iterErr, "查询创建人失败")
 		}
 	}
 
@@ -755,7 +786,7 @@ func (s *Service) SaveArchive(ctx context.Context, actor Actor, sc *Scope, in Ar
 			}
 			args = append(args, in.ID)
 			if _, err := tx.Exec(ctx, `UPDATE "cms_archives" SET `+strings.Join(sets, ",")+` WHERE "id"=$`+itoa(len(args)), args...); err != nil {
-				return errs.Wrap(err, "internal_error", "更新内容失败")
+				return dberr.Wrap(err, "更新内容失败")
 			}
 			archiveID = in.ID
 		} else {
@@ -781,17 +812,17 @@ func (s *Service) SaveArchive(ctx context.Context, actor Actor, sc *Scope, in Ar
 			}
 			rows, err := tx.Query(ctx, `INSERT INTO "cms_archives" (`+strings.Join(qcols, ",")+`) VALUES (`+strings.Join(ph, ",")+`) RETURNING "id"`, vals...)
 			if err != nil {
-				return errs.Wrap(err, "internal_error", "新增内容失败")
+				return dberr.Wrap(err, "新增内容失败")
 			}
 			if rows.Next() {
 				if err := rows.Scan(&archiveID); err != nil {
 					rows.Close()
-					return errs.Wrap(err, "internal_error", "读取内容 ID 失败")
+					return dberr.Wrap(err, "读取内容 ID 失败")
 				}
 			}
 			rows.Close()
 			if err := rows.Err(); err != nil {
-				return errs.Wrap(err, "internal_error", "新增内容失败")
+				return dberr.Wrap(err, "新增内容失败")
 			}
 		}
 
@@ -816,7 +847,7 @@ func (s *Service) SaveArchive(ctx context.Context, actor Actor, sc *Scope, in Ar
 		upsert := `INSERT INTO ` + QuoteIdent(phys) + ` (` + strings.Join(qcols, ",") + `) VALUES (` + strings.Join(ph, ",") +
 			`) ON CONFLICT ("id") DO UPDATE SET ` + strings.Join(updateSets, ",")
 		if _, err := tx.Exec(ctx, upsert, vals...); err != nil {
-			return errs.Wrap(err, "internal_error", "保存模型字段值失败")
+			return dberr.Wrap(err, "保存模型字段值失败")
 		}
 
 		// 同步标签
@@ -826,7 +857,7 @@ func (s *Service) SaveArchive(ctx context.Context, actor Actor, sc *Scope, in Ar
 		}
 		if normalizedTags != normalizeCSV(in.Tags) {
 			if _, err := tx.Exec(ctx, `UPDATE "cms_archives" SET "tags"=$2 WHERE "id"=$1`, archiveID, normalizedTags); err != nil {
-				return errs.Wrap(err, "internal_error", "更新标签失败")
+				return dberr.Wrap(err, "更新标签失败")
 			}
 		}
 		// 刷新栏目内容数
@@ -892,7 +923,7 @@ func refreshChannelItems(ctx context.Context, tx *database.Tx, ids ...int64) err
 	if _, err := tx.Exec(ctx, `UPDATE "cms_channel" c SET "items"=(
 		SELECT count(*) FROM "cms_archives" a WHERE a."channel_id"=c."id" AND a."deletetime" IS NULL AND a."status"='normal'
 	) WHERE c."id"=ANY($1::bigint[])`, clean); err != nil {
-		return errs.Wrap(err, "internal_error", "更新栏目内容数失败")
+		return dberr.Wrap(err, "更新栏目内容数失败")
 	}
 	return nil
 }
@@ -934,14 +965,14 @@ func (s *Service) loadArchiveScopesWith(ctx context.Context, q queryRunner, sc *
 	}
 	rows, err := q.Query(ctx, sqlStr, unique)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询内容失败")
+		return nil, dberr.Wrap(err, "查询内容失败")
 	}
 	defer rows.Close()
 	out := make(map[int64][2]int64, len(unique))
 	for rows.Next() {
 		var id, cid, mid int64
 		if err := rows.Scan(&id, &cid, &mid); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取内容失败")
+			return nil, dberr.Wrap(err, "读取内容失败")
 		}
 		if err := s.RequireChannel(sc, cid); err != nil {
 			return nil, err
@@ -949,7 +980,7 @@ func (s *Service) loadArchiveScopesWith(ctx context.Context, q queryRunner, sc *
 		out[id] = [2]int64{cid, mid}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取内容失败")
+		return nil, dberr.Wrap(err, "读取内容失败")
 	}
 	if len(out) != len(unique) {
 		return nil, errs.NewError("cms.not_found", "内容不存在")
@@ -961,15 +992,18 @@ func (s *Service) loadArchiveScopesWith(ctx context.Context, q queryRunner, sc *
 func scanArchiveBaseTx(ctx context.Context, tx *database.Tx, id int64) (map[string]any, error) {
 	rows, err := tx.Query(ctx, `SELECT `+archivesBaseColsSQL+` FROM "cms_archives" a WHERE a."id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询内容失败")
+		return nil, dberr.Wrap(err, "查询内容失败")
 	}
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, dberr.Wrap(err, "查询内容失败")
+		}
 		return nil, errs.NewError("cms.not_found", "内容不存在")
 	}
 	vals, err := rows.Values()
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "读取内容失败")
+		return nil, dberr.Wrap(err, "读取内容失败")
 	}
 	cols := rows.Columns()
 	m := make(map[string]any, len(cols))
@@ -999,7 +1033,7 @@ func (s *Service) SetArchiveDeleted(ctx context.Context, sc *Scope, ids []int64,
 				WHERE "id"=ANY($1::bigint[]) AND "channel_id"=ANY($3::bigint[])`, ids, now, chIDs)
 		}
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "更新回收站状态失败")
+			return dberr.Wrap(err, "更新回收站状态失败")
 		}
 		return refreshChannelItems(ctx, tx, chIDs...)
 	})
@@ -1020,49 +1054,59 @@ func (s *Service) DestroyArchives(ctx context.Context, sc *Scope, ids []int64) e
 			if cm[1] > 0 {
 				rows, err := tx.Query(ctx, `SELECT COALESCE("table",'') FROM "cms_model" WHERE "id"=$1`, cm[1])
 				if err != nil {
-					return errs.Wrap(err, "internal_error", "查询模型失败")
+					return dberr.Wrap(err, "查询模型失败")
 				}
 				if rows.Next() {
 					var logical string
 					if err := rows.Scan(&logical); err != nil {
 						rows.Close()
-						return errs.Wrap(err, "internal_error", "读取模型失败")
+						return dberr.Wrap(err, "读取模型失败")
 					}
 					if ValidModelTable(logical) {
 						phys = ModelTableName(logical)
 					}
 				}
+				iterErr := rows.Err()
 				rows.Close()
+				if iterErr != nil {
+					return dberr.Wrap(iterErr, "读取模型失败")
+				}
 			}
 			if phys != "" {
 				if _, err := tx.Exec(ctx, `DELETE FROM `+QuoteIdent(phys)+` WHERE "id"=$1`, id); err != nil {
-					return errs.Wrap(err, "internal_error", "删除模型字段值失败")
+					return dberr.Wrap(err, "删除模型字段值失败")
 				}
 			}
 		}
 		// 标签关联与计数
 		tagRows, err := tx.Query(ctx, `SELECT DISTINCT "tag_id" FROM "cms_taggable" WHERE "archives_id"=ANY($1::bigint[])`, ids)
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "查询标签关联失败")
+			return dberr.Wrap(err, "查询标签关联失败")
 		}
 		tagIDs := make([]int64, 0, 8)
 		for tagRows.Next() {
 			var tid int64
-			if err := tagRows.Scan(&tid); err == nil {
-				tagIDs = append(tagIDs, tid)
+			if err := tagRows.Scan(&tid); err != nil {
+				tagRows.Close()
+				return dberr.Wrap(err, "读取标签关联失败")
 			}
+			tagIDs = append(tagIDs, tid)
 		}
+		tagIterErr := tagRows.Err()
 		tagRows.Close()
+		if tagIterErr != nil {
+			return dberr.Wrap(tagIterErr, "查询标签关联失败")
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM "cms_taggable" WHERE "archives_id"=ANY($1::bigint[])`, ids); err != nil {
-			return errs.Wrap(err, "internal_error", "清理标签关联失败")
+			return dberr.Wrap(err, "清理标签关联失败")
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM "cms_archives" WHERE "id"=ANY($1::bigint[])`, ids); err != nil {
-			return errs.Wrap(err, "internal_error", "删除内容失败")
+			return dberr.Wrap(err, "删除内容失败")
 		}
 		if len(tagIDs) > 0 {
 			if _, err := tx.Exec(ctx, `UPDATE "cms_tag" t SET "nums"=(SELECT count(*) FROM "cms_taggable" x WHERE x."tag_id"=t."id")
 				WHERE t."id"=ANY($1::bigint[])`, tagIDs); err != nil {
-				return errs.Wrap(err, "internal_error", "更新标签计数失败")
+				return dberr.Wrap(err, "更新标签计数失败")
 			}
 		}
 		return refreshChannelItems(ctx, tx, archiveChannelIDs(scopes)...)
@@ -1115,7 +1159,7 @@ func (s *Service) MultiUpdateArchives(ctx context.Context, sc *Scope, ids []int6
 		txArgs := append(append([]any{}, args...), chIDs)
 		where := ` WHERE "id"=ANY($1::bigint[]) AND "channel_id"=ANY($` + itoa(len(txArgs)) + `::bigint[])`
 		if _, err := tx.Exec(ctx, `UPDATE "cms_archives" SET `+strings.Join(sets, ",")+where, txArgs...); err != nil {
-			return errs.Wrap(err, "internal_error", "批量更新内容失败")
+			return dberr.Wrap(err, "批量更新内容失败")
 		}
 		return refreshChannelItems(ctx, tx, chIDs...)
 	})
@@ -1155,7 +1199,7 @@ func (s *Service) MoveArchives(ctx context.Context, sc *Scope, ids []int64, targ
 		if _, err := tx.Exec(ctx, `UPDATE "cms_archives" SET "channel_id"=$2,"updatetime"=$3
 			WHERE "id"=ANY($1::bigint[]) AND "channel_id"=ANY($4::bigint[])`,
 			ids, target.ID, nowUTC(), archiveChannelIDs(scopes)); err != nil {
-			return errs.Wrap(err, "internal_error", "移动内容失败")
+			return dberr.Wrap(err, "移动内容失败")
 		}
 		return refreshChannelItems(ctx, tx, chIDs...)
 	})
@@ -1237,22 +1281,22 @@ func (s *Service) CopyArchives(ctx context.Context, sc *Scope, ids []int64) ([]i
 			}
 			rows, err := tx.Query(ctx, `INSERT INTO "cms_archives" (`+strings.Join(qcols, ",")+`) VALUES (`+strings.Join(ph, ",")+`) RETURNING "id"`, vals...)
 			if err != nil {
-				return errs.Wrap(err, "internal_error", "复制内容失败")
+				return dberr.Wrap(err, "复制内容失败")
 			}
 			if rows.Next() {
 				if err := rows.Scan(&newID); err != nil {
 					rows.Close()
-					return errs.Wrap(err, "internal_error", "读取内容 ID 失败")
+					return dberr.Wrap(err, "读取内容 ID 失败")
 				}
 			}
 			rows.Close()
 			if err := rows.Err(); err != nil {
-				return errs.Wrap(err, "internal_error", "复制内容失败")
+				return dberr.Wrap(err, "复制内容失败")
 			}
 			for _, f := range afields {
 				sqlStmt := `UPDATE "cms_archives" SET ` + QuoteIdent(f.Name) + `=(SELECT ` + QuoteIdent(f.Name) + ` FROM "cms_archives" WHERE "id"=$1) WHERE "id"=$2`
 				if _, err := tx.Exec(ctx, sqlStmt, id, newID); err != nil {
-					return errs.Wrap(err, "internal_error", "复制主表字段值失败")
+					return dberr.Wrap(err, "复制主表字段值失败")
 				}
 			}
 			phys := QuoteIdent(ModelTableName(model.Table))
@@ -1262,7 +1306,7 @@ func (s *Service) CopyArchives(ctx context.Context, sc *Scope, ids []int64) ([]i
 				copySQL = `INSERT INTO ` + phys + ` ("id","content",` + quoteList(names) + `) SELECT $1,"content",` + quoteList(names) + ` FROM ` + phys + ` WHERE "id"=$2`
 			}
 			if _, err := tx.Exec(ctx, copySQL, newID, id); err != nil {
-				return errs.Wrap(err, "internal_error", "复制模型字段值失败")
+				return dberr.Wrap(err, "复制模型字段值失败")
 			}
 			if _, err := s.SyncArchiveTagsTx(ctx, tx, newID, toString(row["tags"])); err != nil {
 				return err
@@ -1311,7 +1355,7 @@ func (s *Service) SetArchiveTags(ctx context.Context, sc *Scope, ids []int64, ta
 			}
 			if _, err := tx.Exec(ctx, `UPDATE "cms_archives" SET "tags"=$2,"updatetime"=$3
 				WHERE "id"=$1 AND "channel_id"=ANY($4::bigint[])`, id, normalized, nowUTC(), chIDs); err != nil {
-				return errs.Wrap(err, "internal_error", "更新标签失败")
+				return dberr.Wrap(err, "更新标签失败")
 			}
 		}
 		return nil
@@ -1331,7 +1375,7 @@ func (s *Service) SetArchiveSpecial(ctx context.Context, sc *Scope, ids []int64,
 		if _, err := tx.Exec(ctx, `UPDATE "cms_archives" SET "special_ids"=$2,"updatetime"=$3
 			WHERE "id"=ANY($1::bigint[]) AND "channel_id"=ANY($4::bigint[])`,
 			ids, normalizeCSV(specialIDs), nowUTC(), archiveChannelIDs(scopes)); err != nil {
-			return errs.Wrap(err, "internal_error", "更新专题失败")
+			return dberr.Wrap(err, "更新专题失败")
 		}
 		return nil
 	})
@@ -1351,7 +1395,7 @@ func (s *Service) SetArchiveFlag(ctx context.Context, sc *Scope, ids []int64, fl
 		if _, err := tx.Exec(ctx, `UPDATE "cms_archives" SET "flag"=$2,"updatetime"=$3
 			WHERE "id"=ANY($1::bigint[]) AND "channel_id"=ANY($4::bigint[])`,
 			ids, flag, nowUTC(), archiveChannelIDs(scopes)); err != nil {
-			return errs.Wrap(err, "internal_error", "更新标志失败")
+			return dberr.Wrap(err, "更新标志失败")
 		}
 		return nil
 	})
@@ -1376,7 +1420,7 @@ func (s *Service) ArchiveSuggestion(ctx context.Context, sc *Scope, keyword stri
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("title",'') FROM "cms_archives"
 		WHERE "deletetime" IS NULL AND "title" ILIKE $1`+scopeSQL+` ORDER BY "id" DESC LIMIT $2`, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询标题失败")
+		return nil, dberr.Wrap(err, "查询标题失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, limit)
@@ -1384,7 +1428,7 @@ func (s *Service) ArchiveSuggestion(ctx context.Context, sc *Scope, keyword stri
 		var id int64
 		var title string
 		if err := rows.Scan(&id, &title); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取标题失败")
+			return nil, dberr.Wrap(err, "读取标题失败")
 		}
 		out = append(out, map[string]any{"id": id, "title": title})
 	}

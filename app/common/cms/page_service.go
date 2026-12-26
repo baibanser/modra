@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -99,7 +100,7 @@ func (s *Service) PageList(ctx context.Context, lp PageListParams) (int64, []Pag
 	}
 	crows, err := s.DB.Query(ctx, `SELECT count(*)::bigint FROM "cms_page"`+where, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询单页总数失败")
+		return 0, nil, dberr.Wrap(err, "查询单页总数失败")
 	}
 	var total int64
 	if crows.Next() {
@@ -107,7 +108,7 @@ func (s *Service) PageList(ctx context.Context, lp PageListParams) (int64, []Pag
 	}
 	crows.Close()
 	if err := crows.Err(); err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询单页总数失败")
+		return 0, nil, dberr.Wrap(err, "查询单页总数失败")
 	}
 	order := sql.OrderBy
 	if order == "" {
@@ -124,7 +125,7 @@ func (s *Service) PageList(ctx context.Context, lp PageListParams) (int64, []Pag
 		FROM "cms_page"` + where + ` ORDER BY ` + order + ` LIMIT ` + strconv.Itoa(sql.Limit) + ` OFFSET ` + strconv.Itoa(sql.Offset)
 	rows, err := database.QueryAs[Page](ctx, s.DB, listSQL, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询单页失败")
+		return 0, nil, dberr.Wrap(err, "查询单页失败")
 	}
 	return total, rows, nil
 }
@@ -133,7 +134,7 @@ func (s *Service) PageList(ctx context.Context, lp PageListParams) (int64, []Pag
 func (s *Service) GetPage(ctx context.Context, id int64) (*Page, error) {
 	rows, err := database.QueryAs[Page](ctx, s.DB, pageSelectSQL+` WHERE "id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询单页失败")
+		return nil, dberr.Wrap(err, "查询单页失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.NewError("cms.not_found", "单页不存在")
@@ -176,7 +177,7 @@ func (s *Service) pageDiynameExists(ctx context.Context, diyname string, exclude
 	}
 	rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_page" WHERE "diyname"=$1 AND "id"<>$2 LIMIT 1`, diyname, excludeID)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "校验单页自定义名称失败")
+		return false, dberr.Wrap(err, "校验单页自定义名称失败")
 	}
 	defer rows.Close()
 	return rows.Next(), rows.Err()
@@ -207,7 +208,7 @@ func (s *Service) SavePage(ctx context.Context, actor Actor, in PageSaveInput) (
 			if isUniqueViolation(err) {
 				return 0, errs.NewError("cms.invalid", "自定义 URL 名称已经存在")
 			}
-			return 0, errs.Wrap(err, "internal_error", "更新单页失败")
+			return 0, dberr.Wrap(err, "更新单页失败")
 		}
 		return in.ID, nil
 	}
@@ -221,17 +222,17 @@ func (s *Service) SavePage(ctx context.Context, actor Actor, in PageSaveInput) (
 		if isUniqueViolation(err) {
 			return 0, errs.NewError("cms.invalid", "自定义 URL 名称已经存在")
 		}
-		return 0, errs.Wrap(err, "internal_error", "新增单页失败")
+		return 0, dberr.Wrap(err, "新增单页失败")
 	}
 	if rows.Next() {
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return 0, errs.Wrap(err, "internal_error", "读取单页 ID 失败")
+			return 0, dberr.Wrap(err, "读取单页 ID 失败")
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增单页失败")
+		return 0, dberr.Wrap(err, "新增单页失败")
 	}
 	return id, nil
 }
@@ -249,7 +250,7 @@ func (s *Service) SetPageDeleted(ctx context.Context, ids []int64, restore bool)
 		_, err = s.DB.Exec(ctx, `UPDATE "cms_page" SET "deletetime"=$2,"updatetime"=$2 WHERE "id"=ANY($1::bigint[])`, ids, now)
 	}
 	if err != nil {
-		return errs.Wrap(err, "internal_error", "更新单页回收站状态失败")
+		return dberr.Wrap(err, "更新单页回收站状态失败")
 	}
 	return nil
 }
@@ -262,16 +263,20 @@ func (s *Service) DestroyPages(ctx context.Context, ids []int64) error {
 	for _, id := range ids {
 		rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_channel" WHERE "type"='page' AND "linkid"=$1 LIMIT 1`, id)
 		if err != nil {
-			return errs.Wrap(err, "internal_error", "校验单页栏目绑定失败")
+			return dberr.Wrap(err, "校验单页栏目绑定失败")
 		}
 		bound := rows.Next()
+		iterErr := rows.Err()
 		rows.Close()
+		if iterErr != nil {
+			return dberr.Wrap(iterErr, "校验单页栏目绑定失败")
+		}
 		if bound {
 			return errs.NewError("cms.invalid", "单页已被栏目绑定，无法删除")
 		}
 	}
 	if _, err := s.DB.Exec(ctx, `DELETE FROM "cms_page" WHERE "id"=ANY($1::bigint[])`, ids); err != nil {
-		return errs.Wrap(err, "internal_error", "删除单页失败")
+		return dberr.Wrap(err, "删除单页失败")
 	}
 	return nil
 }
@@ -309,7 +314,7 @@ func (s *Service) MultiUpdatePages(ctx context.Context, ids []int64, fields map[
 	sets = append(sets, `"updatetime"=$`+itoa(idx))
 	args = append(args, nowUTC())
 	if _, err := s.DB.Exec(ctx, `UPDATE "cms_page" SET `+strings.Join(sets, ",")+` WHERE "id"=ANY($1::bigint[])`, args...); err != nil {
-		return errs.Wrap(err, "internal_error", "批量更新单页失败")
+		return dberr.Wrap(err, "批量更新单页失败")
 	}
 	return nil
 }
@@ -325,7 +330,7 @@ func (s *Service) PageSelectList(ctx context.Context, keyword string) ([]map[str
 	rows, err := s.DB.Query(ctx, `SELECT "id",COALESCE("title",'') AS title,COALESCE("diyname",'') AS diyname,COALESCE("status",'normal') AS status
 		FROM "cms_page"`+where+` ORDER BY "weigh" DESC, "id" DESC LIMIT 200`, args...)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询单页列表失败")
+		return nil, dberr.Wrap(err, "查询单页列表失败")
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0, 16)
@@ -333,7 +338,7 @@ func (s *Service) PageSelectList(ctx context.Context, keyword string) ([]map[str
 		var id int64
 		var title, diyname, status string
 		if err := rows.Scan(&id, &title, &diyname, &status); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取单页列表失败")
+			return nil, dberr.Wrap(err, "读取单页列表失败")
 		}
 		out = append(out, map[string]any{"id": id, "title": title, "name": title, "diyname": diyname, "status": status})
 	}
@@ -344,7 +349,7 @@ func (s *Service) PageSelectList(ctx context.Context, keyword string) ([]map[str
 func (s *Service) pageExists(ctx context.Context, id int64) (bool, error) {
 	rows, err := s.DB.Query(ctx, `SELECT 1 FROM "cms_page" WHERE "id"=$1 AND "deletetime" IS NULL`, id)
 	if err != nil {
-		return false, errs.Wrap(err, "internal_error", "查询单页失败")
+		return false, dberr.Wrap(err, "查询单页失败")
 	}
 	defer rows.Close()
 	ok := rows.Next()

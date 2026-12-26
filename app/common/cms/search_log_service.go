@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -39,7 +40,7 @@ func (s *Service) SearchLogList(ctx context.Context, p query.Params) (int64, []S
 	}
 	crows, err := s.DB.Query(ctx, `SELECT count(*)::bigint FROM "cms_search_log"`+where, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询搜索记录总数失败")
+		return 0, nil, dberr.Wrap(err, "查询搜索记录总数失败")
 	}
 	var total int64
 	if crows.Next() {
@@ -47,7 +48,7 @@ func (s *Service) SearchLogList(ctx context.Context, p query.Params) (int64, []S
 	}
 	crows.Close()
 	if err := crows.Err(); err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询搜索记录总数失败")
+		return 0, nil, dberr.Wrap(err, "查询搜索记录总数失败")
 	}
 	order := sql.OrderBy
 	if order == "" {
@@ -62,7 +63,7 @@ func (s *Service) SearchLogList(ctx context.Context, p query.Params) (int64, []S
 		` LIMIT ` + strconv.Itoa(sql.Limit) + ` OFFSET ` + strconv.Itoa(sql.Offset)
 	rows, err := database.QueryAs[SearchLog](ctx, s.DB, listSQL, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询搜索记录失败")
+		return 0, nil, dberr.Wrap(err, "查询搜索记录失败")
 	}
 	return total, rows, nil
 }
@@ -73,7 +74,7 @@ func (s *Service) DeleteSearchLogs(ctx context.Context, ids []int64) error {
 		return errs.NewError("cms.invalid", "请选择要删除的搜索记录")
 	}
 	if _, err := s.DB.Exec(ctx, `DELETE FROM "cms_search_log" WHERE "id"=ANY($1::bigint[])`, ids); err != nil {
-		return errs.Wrap(err, "internal_error", "删除搜索记录失败")
+		return dberr.Wrap(err, "删除搜索记录失败")
 	}
 	return nil
 }
@@ -81,7 +82,7 @@ func (s *Service) DeleteSearchLogs(ctx context.Context, ids []int64) error {
 // ClearSearchLogs 清空全部搜索记录。
 func (s *Service) ClearSearchLogs(ctx context.Context) error {
 	if _, err := s.DB.Exec(ctx, `DELETE FROM "cms_search_log"`); err != nil {
-		return errs.Wrap(err, "internal_error", "清空搜索记录失败")
+		return dberr.Wrap(err, "清空搜索记录失败")
 	}
 	return nil
 }

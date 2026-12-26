@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
@@ -81,7 +82,7 @@ func (s *Service) BlockList(ctx context.Context, lp BlockListParams) (int64, []B
 	}
 	crows, err := s.DB.Query(ctx, `SELECT count(*)::bigint FROM "cms_block"`+where, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询区块总数失败")
+		return 0, nil, dberr.Wrap(err, "查询区块总数失败")
 	}
 	var total int64
 	if crows.Next() {
@@ -89,7 +90,7 @@ func (s *Service) BlockList(ctx context.Context, lp BlockListParams) (int64, []B
 	}
 	crows.Close()
 	if err := crows.Err(); err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询区块总数失败")
+		return 0, nil, dberr.Wrap(err, "查询区块总数失败")
 	}
 	order := sql.OrderBy
 	if order == "" {
@@ -107,7 +108,7 @@ func (s *Service) BlockList(ctx context.Context, lp BlockListParams) (int64, []B
 		FROM "cms_block"` + where + ` ORDER BY ` + order + ` LIMIT ` + strconv.Itoa(sql.Limit) + ` OFFSET ` + strconv.Itoa(sql.Offset)
 	rows, err := database.QueryAs[Block](ctx, s.DB, listSQL, sql.Args...)
 	if err != nil {
-		return 0, nil, errs.Wrap(err, "internal_error", "查询区块失败")
+		return 0, nil, dberr.Wrap(err, "查询区块失败")
 	}
 	return total, rows, nil
 }
@@ -116,7 +117,7 @@ func (s *Service) BlockList(ctx context.Context, lp BlockListParams) (int64, []B
 func (s *Service) GetBlock(ctx context.Context, id int64) (*Block, error) {
 	rows, err := database.QueryAs[Block](ctx, s.DB, blockSelectSQL+` WHERE "id"=$1`, id)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询区块失败")
+		return nil, dberr.Wrap(err, "查询区块失败")
 	}
 	if len(rows) == 0 {
 		return nil, errs.NewError("cms.not_found", "区块不存在")
@@ -166,10 +167,14 @@ func (s *Service) SaveBlock(ctx context.Context, in BlockSaveInput) (int64, erro
 	// 区块名非空唯一（0014 已建部分唯一索引）；不校验空名。
 	rows, err := s.DB.Query(ctx, `SELECT "id" FROM "cms_block" WHERE "name"=$1 AND "id"<>$2 LIMIT 1`, in.Name, in.ID)
 	if err != nil {
-		return 0, errs.Wrap(err, "internal_error", "校验区块标识失败")
+		return 0, dberr.Wrap(err, "校验区块标识失败")
 	}
 	dup := rows.Next()
+	iterErr := rows.Err()
 	rows.Close()
+	if iterErr != nil {
+		return 0, dberr.Wrap(iterErr, "校验区块标识失败")
+	}
 	if dup {
 		return 0, errs.NewError("cms.invalid", "区块标识已经存在")
 	}
@@ -196,7 +201,7 @@ func (s *Service) SaveBlock(ctx context.Context, in BlockSaveInput) (int64, erro
 			if isUniqueViolation(err) {
 				return 0, errs.NewError("cms.invalid", "区块标识已经存在")
 			}
-			return 0, errs.Wrap(err, "internal_error", "更新区块失败")
+			return 0, dberr.Wrap(err, "更新区块失败")
 		}
 		return in.ID, nil
 	}
@@ -209,17 +214,17 @@ func (s *Service) SaveBlock(ctx context.Context, in BlockSaveInput) (int64, erro
 		if isUniqueViolation(err) {
 			return 0, errs.NewError("cms.invalid", "区块标识已经存在")
 		}
-		return 0, errs.Wrap(err, "internal_error", "新增区块失败")
+		return 0, dberr.Wrap(err, "新增区块失败")
 	}
 	if rows.Next() {
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return 0, errs.Wrap(err, "internal_error", "读取区块 ID 失败")
+			return 0, dberr.Wrap(err, "读取区块 ID 失败")
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, errs.Wrap(err, "internal_error", "新增区块失败")
+		return 0, dberr.Wrap(err, "新增区块失败")
 	}
 	return id, nil
 }
@@ -230,7 +235,7 @@ func (s *Service) DeleteBlocks(ctx context.Context, ids []int64) error {
 		return errs.NewError("cms.invalid", "请选择要删除的区块")
 	}
 	if _, err := s.DB.Exec(ctx, `DELETE FROM "cms_block" WHERE "id"=ANY($1::bigint[])`, ids); err != nil {
-		return errs.Wrap(err, "internal_error", "删除区块失败")
+		return dberr.Wrap(err, "删除区块失败")
 	}
 	return nil
 }
@@ -263,7 +268,7 @@ func (s *Service) MultiUpdateBlocks(ctx context.Context, ids []int64, fields map
 	sets = append(sets, `"updatetime"=$`+itoa(idx))
 	args = append(args, nowUTC())
 	if _, err := s.DB.Exec(ctx, `UPDATE "cms_block" SET `+strings.Join(sets, ",")+` WHERE "id"=ANY($1::bigint[])`, args...); err != nil {
-		return errs.Wrap(err, "internal_error", "批量更新区块失败")
+		return dberr.Wrap(err, "批量更新区块失败")
 	}
 	return nil
 }
@@ -272,14 +277,14 @@ func (s *Service) MultiUpdateBlocks(ctx context.Context, ids []int64, fields map
 func (s *Service) BlockTypes(ctx context.Context) ([]string, error) {
 	rows, err := s.DB.Query(ctx, `SELECT DISTINCT "type" FROM "cms_block" WHERE COALESCE("type",'')<>'' ORDER BY "type"`)
 	if err != nil {
-		return nil, errs.Wrap(err, "internal_error", "查询区块类型失败")
+		return nil, dberr.Wrap(err, "查询区块类型失败")
 	}
 	defer rows.Close()
 	out := make([]string, 0, 8)
 	for rows.Next() {
 		var t string
 		if err := rows.Scan(&t); err != nil {
-			return nil, errs.Wrap(err, "internal_error", "读取区块类型失败")
+			return nil, dberr.Wrap(err, "读取区块类型失败")
 		}
 		out = append(out, t)
 	}
