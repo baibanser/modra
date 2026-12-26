@@ -199,10 +199,4 @@ func Mount(g *risego.Group, deps Deps) {
 
 	// CMS 原生内容管理模块（P1：模型/字段/栏目/内容/标签/配置）。
 	registerCMS(g, deps)
-
-	auth := deps.Auth
-	if auth == nil {
-		auth = func(h risego.Handler) risego.Handler { return h }
-	}
-	Register(g, deps.DB, auth)
 }

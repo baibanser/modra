@@ -1,5 +1,7 @@
-# 占位文件：当前未被 bootstrap/app.go 加载，修改本文件不生效。
-# 实际缓存由 bootstrap/app.go 按 REDIS_ADDR 选择 Redis 或内存实现。
-# 缓存配置（D16）
-# driver: redis          # memory / redis
+# 缓存/会话存储配置（bootstrap 通过 config.Load[CacheConfig]("cache") 加载）。
+# driver：memory（默认）/ redis；driver=redis 时 Redis 同时承载缓存、Session 与 /readyz redis 探针。
+# 优先级：RISEGO_CACHE_DRIVER/ADDR/PASSWORD/DB（env）> 本文件 > REDIS_ADDR（旧变量兼容回退，仅 addr）> 默认 memory。
+# driver: redis
 # addr: localhost:6379
+# password: ""
+# db: 0

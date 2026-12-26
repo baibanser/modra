@@ -2,10 +2,10 @@
 # 按 Go 字段名整体大写覆盖，嵌套结构体用 _ 连接，如 RISEGO_ADMIN_LOGIN_CAPTCHA、RISEGO_ADMIN_LOGIN_IPCHECK）
 # 后台认证走 Session + CSRF，不使用 Bearer JWT。
 
-# 会话配置（对齐规划 §5.2.2）
-session_cookie_name: fastadmin_session
-session_idle_timeout: 30m
-session_absolute_timeout: 24h
+# 会话 Cookie 名与超时已迁移至 config/session.yaml（session.yaml 优先；此处旧字段仍兼容读取，不建议再配置）
+# session_cookie_name: fastadmin_session
+# session_idle_timeout: 30m
+# session_absolute_timeout: 24h
 # 仅本地 HTTP 开发设为 true（也可用环境变量 ADMIN_SESSION_INSECURE=true）
 session_insecure: false
 

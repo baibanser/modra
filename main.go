@@ -1,7 +1,15 @@
 package main
 
-import "github.com/baibanser/modra/bootstrap"
+import (
+	"log/slog"
+	"os"
+
+	"github.com/baibanser/modra/bootstrap"
+)
 
 func main() {
-	bootstrap.Execute()
+	if err := bootstrap.Execute(); err != nil {
+		slog.Error("应用执行失败", "err", err)
+		os.Exit(1)
+	}
 }

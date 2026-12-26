@@ -61,6 +61,4 @@ func Mount(g *risego.Group, deps Deps) {
 	// CMS 公开只读内容接口（/api/v1/cms/*，无需登录）。
 	cmsSvc := service.NewCMSService(deps.DB)
 	routes.RegisterCMSRoutes(g, controller.NewCMSController(cmsSvc))
-
-	Register(g, deps.DB, deps.Auth)
 }

@@ -11,8 +11,12 @@ import (
 const AdminAPIPrefix = "/admin/api"
 
 // RegisterAdmin 将 admin 模块挂载到 /admin/api。
-func RegisterAdmin(r *risego.Router, deps admin.Deps) {
+// registerGenerated 在同一分组内登记生成资源路由（可空），共享 AdminAuth/AdminPerm/OperationLog 分组中间件。
+func RegisterAdmin(r *risego.Router, deps admin.Deps, registerGenerated func(g *risego.Group)) {
 	r.Group(AdminAPIPrefix, func(g *risego.Group) {
 		admin.Mount(g, deps)
+		if registerGenerated != nil {
+			registerGenerated(g)
+		}
 	})
 }

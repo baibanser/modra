@@ -13,9 +13,13 @@ import (
 )
 
 // RegisterIndex 将 index 模块挂载到根路由；注入全局共享对象存储供前台业务复用。
-func RegisterIndex(r *risego.Router, db *database.DB, auth func(risego.Handler) risego.Handler, store *storage.Provider) {
+// registerGenerated 在同一根分组内登记生成资源路由（可空）。
+func RegisterIndex(r *risego.Router, db *database.DB, auth func(risego.Handler) risego.Handler, store *storage.Provider, registerGenerated func(g *risego.Group)) {
 	r.Group("", func(g *risego.Group) {
 		index.Mount(g, index.Deps{DB: db, Auth: auth, Storage: store})
+		if registerGenerated != nil {
+			registerGenerated(g)
+		}
 	})
 	// 未匹配路径：非 API/后台/上传路径的 GET 请求渲染前台 HTML 404；
 	// 其余保持原有 JSON 错误包络（供 /admin/api、/api/v1 调用方消费）。

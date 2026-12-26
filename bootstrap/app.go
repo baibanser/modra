@@ -136,7 +136,11 @@ func initTracing(app *risego.App) error {
 // v1.7.5：返回 error 由调用方（Execute/main）决定退出，不在构造期 os.Exit。
 // v1.7.7：配置解析失败向上返回（不再静默降级为无数据库模式）；数据库关闭挂接停机钩子。
 func New() (*risego.App, *database.DB, error) {
-	logCfg, err := config.Load[LogConfig]("log")
+	// 启动最早阶段显式加载 .env（进程环境变量优先；RISEGO_NO_DOTENV=1 可关闭；缺失 .env 合法）。
+	if _, err := config.LoadDotenv(".env"); err != nil {
+		return nil, nil, err
+	}
+	logCfg, err := config.Load[LogConfig]("log", config.WithDir(configDir))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -145,11 +149,11 @@ func New() (*risego.App, *database.DB, error) {
 		return nil, nil, err
 	}
 	slog.SetDefault(logger)
-	dbCfg, err := config.Load[DatabaseConfig]("database")
+	dbCfg, err := config.Load[DatabaseConfig]("database", config.WithDir(configDir))
 	if err != nil {
 		return nil, nil, err
 	}
-	adminCfg, err := config.Load[settings.Config]("admin")
+	adminCfg, err := config.Load[settings.Config]("admin", config.WithDir(configDir))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -158,36 +162,64 @@ func New() (*risego.App, *database.DB, error) {
 	if envBool("ADMIN_SESSION_INSECURE", false) {
 		adminCfg.SessionInsecure = true
 	}
-	apiCfg, err := config.Load[apisettings.Config]("api")
+	apiCfg, err := config.Load[apisettings.Config]("api", config.WithDir(configDir))
 	if err != nil {
 		return nil, nil, err
 	}
 	apiCfg = apiCfg.WithDefaults()
 	// 对象存储为全局共享配置（config/storage.yaml；env RISEGO_STORAGE_*），前台/API/后台共用。
-	storageCfg, err := config.Load[storage.Config]("storage")
+	storageCfg, err := config.Load[storage.Config]("storage", config.WithDir(configDir))
 	if err != nil {
 		return nil, nil, err
 	}
 	storageCfg = storageCfg.WithDefaults()
-	// 缓存与会话：配置 REDIS_ADDR 时与 Session 共用 Redis；否则使用内存实现（单实例/开发）。
+	appCfg, err := config.Load[AppConfig]("app", config.WithDir(configDir))
+	if err != nil {
+		return nil, nil, err
+	}
+	cacheCfg, err := config.Load[CacheConfig]("cache", config.WithDir(configDir))
+	if err != nil {
+		return nil, nil, err
+	}
+	if cacheCfg, err = resolveCacheConfig(cacheCfg); err != nil {
+		return nil, nil, err
+	}
+	sessionYAML, err := config.Load[SessionConfig]("session", config.WithDir(configDir))
+	if err != nil {
+		return nil, nil, err
+	}
+	queueCfg, err := config.Load[QueueConfig]("queue", config.WithDir(configDir))
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := validateQueueConfig(queueCfg); err != nil {
+		return nil, nil, err
+	}
+	if _, err := config.Load[IndexConfig]("index", config.WithDir(configDir)); err != nil {
+		return nil, nil, err
+	}
+	// 缓存与会话：config/cache.yaml driver=redis（或兼容变量 REDIS_ADDR）时共用 Redis；否则内存实现（单实例/开发）。
 	var cacheStore cache.Store = cachememory.New()
 	var sessionStore session.Store = memory.New()
 	var redisClient *goredis.Client
 	healthChecks := map[string]risego.HealthCheck{}
-	if redisAddr := os.Getenv("REDIS_ADDR"); redisAddr != "" {
-		redisClient = goredis.NewClient(&goredis.Options{Addr: redisAddr})
+	if cacheCfg.Driver == "redis" {
+		redisClient = goredis.NewClient(&goredis.Options{
+			Addr:     cacheCfg.Addr,
+			Password: cacheCfg.Password,
+			DB:       cacheCfg.DB,
+		})
 		sessionStore = sessionredis.New(redisClient, 24*time.Hour)
 		cacheStore = cacheredis.New(redisClient)
 		healthChecks["redis"] = func(ctx context.Context) error {
 			return redisClient.Ping(ctx).Err()
 		}
 	} else {
-		slog.Warn("默认内存 Session/缓存仅适合单实例/开发；生产请配置 REDIS_ADDR 使用 Redis")
+		slog.Warn("使用内存 Session/缓存（仅适合单实例/开发）；生产请配置 config/cache.yaml driver=redis 或 REDIS_ADDR")
 	}
 	var db *database.DB
-	// 监听地址统一 canonical RISEGO_APP_ADDR，兼容历史 APP_ADDR。
 	opts := []risego.Option{
-		risego.WithAddr(envOr("RISEGO_APP_ADDR", envOr("APP_ADDR", ":8080"))),
+		risego.WithAddr(resolveAppAddr(appCfg)),
 		risego.WithLogger(logger),
 	}
 	if len(healthChecks) > 0 {
@@ -224,21 +256,11 @@ func New() (*risego.App, *database.DB, error) {
 	// 基础设施全局链（ADR-102）：健康检查/指标端点在业务中间件之前，同样具备日志、
 	// 指标、Trace、Recover、安全头与请求体限制。
 	app.UseInfrastructure(infraMiddlewares(logger, mt, adminCfg.Upload.MaxSize+(1<<20))...)
-	// 后台 Session：Cookie 名 fastadmin_session、SameSite=Lax、空闲 30 分钟、绝对 24 小时。
+	// 后台 Session：Cookie 名与超时由 config/session.yaml（兼容回退 config/admin.yaml）决定；
 	// 本地 HTTP 开发通过 ADMIN_SESSION_INSECURE=true 关闭 Secure（仅 dev）。
-	sessionCfg := session.Config{
-		CookieName:      adminCfg.SessionCookieName,
-		Secure:          true,
-		SameSite:        "Lax",
-		IdleTimeout:     adminCfg.SessionIdleTimeout,
-		AbsoluteTimeout: adminCfg.SessionAbsoluteTimeout,
-	}
-	if sessionCfg.CookieName == "" {
-		sessionCfg.CookieName = "fastadmin_session"
-	}
-	if adminCfg.SessionInsecure {
-		sessionCfg.Secure = false
-		sessionCfg.AllowInsecure = true
+	sessionCfg, err := resolveSessionConfig(sessionYAML, adminCfg)
+	if err != nil {
+		return nil, nil, err
 	}
 	// 业务全局链（ADR-102）：仅作用于业务路由，基础设施健康检查端点不经限流/Session/CSRF。
 	app.Use(businessMiddlewares(sessionStore, sessionCfg, envInt("RATE_LIMIT_PER_MIN", 600))...)
@@ -272,13 +294,13 @@ func New() (*risego.App, *database.DB, error) {
 		if metricsToken != "" {
 			r.Get("/metrics", metricsEndpoint(mt, metricsToken))
 		}
-		registerModules(r, db, routes.RequireAuth, store, admin.Deps{
-			DB: db, Cache: cacheStore, Config: adminCfg, Logger: logger, Secret: secret, Auth: routes.RequireAuth, Storage: store,
+		registerModules(r, db, store, admin.Deps{
+			DB: db, Cache: cacheStore, Config: adminCfg, Logger: logger, Secret: secret, Auth: routes.RequireAdminIdentity, Storage: store,
 			RegisterShutdown: func(name string, fn func(context.Context) error) {
 				app.OnShutdown(risego.StageFlush, name, fn)
 			},
 		}, api.Deps{
-			DB: db, Auth: routes.RequireAuth, Storage: store, Cache: cacheStore, Secret: secret, Config: apiCfg, Logger: logger,
+			DB: db, Auth: routes.RequireUserIdentity, Storage: store, Cache: cacheStore, Secret: secret, Config: apiCfg, Logger: logger,
 		})
 		routes.RegisterWeb(r, store)
 	})
@@ -327,24 +349,29 @@ func metricsEndpoint(mt *metrics.Metrics, token string) risego.Handler {
 	}
 }
 
-// Execute 应用二进制内置子命令入口（D14）：serve / migrate / route:list 等。
-// 接入队列/调度时，经 cli.Options 注入 Worker/Scheduler。
-func Execute() {
+// Execute 装配并进入 CLI 分发（D14）：serve / migrate / route:list / config:check 等。
+// 返回 error 由 main 统一记录并决定退出码；接入队列/调度时经 cli.Options 注入 Worker/Scheduler。
+func Execute() error {
 	app, db, err := New()
 	if err != nil {
-		slog.Error("应用装配失败", "msg", err.Error())
-		os.Exit(1)
+		return err
 	}
 	// 后台管理强依赖 PostgreSQL：未配置 DSN 时若继续 serve，登录等接口会在访问 nil DB 时 panic 并返回
 	// 难以定位的 {"code":"internal_error"}，因此在启动阶段直接失败并给出明确提示。
 	if db == nil && isServeCommand(os.Args[1:]) {
-		slog.Error("数据库未配置，无法启动服务：请设置环境变量 RISEGO_DATABASE_DSN（或在 config/database.yaml 配置 dsn）；" +
-			"本地开发请先将 .env 导入当前 shell：set -a; source .env; set +a")
-		os.Exit(1)
+		return errs.NewError("invalid_argument",
+			"数据库未配置，无法启动服务：请设置环境变量 RISEGO_DATABASE_DSN（或在 config/database.yaml 配置 dsn）；"+
+				"本地开发可在 .env 中配置（启动时自动加载，RISEGO_NO_DOTENV=1 可关闭）")
 	}
-	if err := cli.Execute(cli.Options{App: app, DB: db, Migrations: migrations.All(), Commands: commands.All(db)}); err != nil {
-		os.Exit(1)
-	}
+	return cli.Execute(cli.Options{
+		App:           app,
+		DB:            db,
+		Migrations:    migrations.All(),
+		Commands:      commands.All(db),
+		Logger:        slog.Default(),
+		ConfigDir:     configDir,
+		ConfigSchemas: configSchemas(),
+	})
 }
 
 // isServeCommand 判断命令行首个非 flag 参数是否为 serve（仅对 serve 强制要求数据库配置）。
@@ -365,13 +392,6 @@ func resolveAppDebug(cfg bool) bool {
 		return envBool("APP_DEBUG", false)
 	}
 	return cfg
-}
-
-func envOr(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return def
 }
 
 // envBool 解析布尔环境变量；非法值回退默认值。

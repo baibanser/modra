@@ -1,6 +1,7 @@
-# 占位文件：当前未被 bootstrap/app.go 加载，修改本文件不生效。
-# 实际会话配置见 config/admin.yaml（session_*）与环境变量 ADMIN_SESSION_INSECURE。
-# 会话配置（总纲 §6.4）
-# cookie_name: __Host-session
-# idle_timeout: 30m
-# absolute_timeout: 24h
+# 全局 Session 配置（bootstrap 通过 config.Load[SessionConfig]("session") 加载，Session 中间件使用）。
+# 优先级：RISEGO_SESSION_*（env）> 本文件 > config/admin.yaml 旧 session_* 字段（兼容回退）> 默认值。
+# 环境变量按 Go 字段名整体大写：RISEGO_SESSION_COOKIENAME、RISEGO_SESSION_IDLETIMEOUT、RISEGO_SESSION_ABSOLUTETIMEOUT。
+# 本地 HTTP 开发关闭 Cookie Secure 仍用 config/admin.yaml session_insecure 或 ADMIN_SESSION_INSECURE=true。
+cookie_name: fastadmin_session
+idle_timeout: 30m
+absolute_timeout: 24h

@@ -8,11 +8,15 @@ import (
 )
 
 // RegisterAPI 将 api 模块挂载到 /api/v1，并注册 /api/v1/healthz。
-func RegisterAPI(r *risego.Router, deps api.Deps) {
+// registerGenerated 在同一分组内登记生成资源路由（可空）。
+func RegisterAPI(r *risego.Router, deps api.Deps, registerGenerated func(g *risego.Group)) {
 	r.Group("/api/v1", func(g *risego.Group) {
 		g.Get("/healthz", func(c *risego.Context) error {
 			return c.Success("ok", map[string]any{"status": "up"})
 		})
 		api.Mount(g, deps)
+		if registerGenerated != nil {
+			registerGenerated(g)
+		}
 	})
 }

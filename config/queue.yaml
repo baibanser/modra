@@ -1,4 +1,5 @@
-# 占位文件：当前未被 bootstrap/app.go 加载，修改本文件不生效。
-# 队列配置（D13：v1 仅 PostgreSQL 驱动）
-# driver: postgres       # D13：v1 仅 PostgreSQL
+# 队列配置（bootstrap 通过 config.Load[QueueConfig]("queue") 加载并在启动期校验）。
+# 当前 Modra 尚未接入队列 Worker：本配置仅做严格类型化校验（未知字段/非法值启动即失败），接入 queue:work 后生效。
+# 优先级：RISEGO_QUEUE_*（env）> 本文件 > 默认值（driver=postgres，concurrency=4）。
+# driver: postgres
 # concurrency: 4
