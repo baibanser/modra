@@ -17,6 +17,7 @@
 - 模块根 `app/<module>/module.go` 只保存 `rise` 生成资源路由（`<rise:resources>` 标记区）；手写路由在 `app/<module>/mount.go`。`modules_gen.go` 的 `registerModules` 通过 `routes.RegisterAdmin/API/Index` 回调在**各模块同一分组内**调用 `mod_<name>.Register(g, db, auth)`，与手写路由共享分组中间件；**禁止在 `Mount` 内再次调用 `Register`**（会重复注册且丢失分组中间件）。
 - 生成资源路由的 `auth` 参数必须使用模块专属包装：后台 `routes.RequireAdminIdentity`（检查 `admin/service.IdentityFrom`）、会员 `routes.RequireUserIdentity`（检查 `api/service.IdentityFrom`）、前台 `routes.NoAuth`；**禁止使用 `c.User()` 判定认证**（Modra 从不调用 `SetUser`）。
 - `.risego-template` 固定为 `admin`（避免 `minimal` 误判导致 `make:resource --auth=required` 预检拒绝）；`.risego-version` 为 `v2.1.6`。
+- `rise make:module` 新增模块由生成器自动登记到 `modules_gen.go` 的扩展落点（默认 `/api/v1` + `RequireUserIdentity`，可直接编译）；如需挂到 `/admin/api` 或根路由，按 `registerModules` 内对应分组手工调整鉴权包装并保持 `doctor` 的 `mod_<name>.Register(g, db, auth)` 约定。
 
 ## 2. HTTP 中间件与请求上下文（ADR-102/103）
 

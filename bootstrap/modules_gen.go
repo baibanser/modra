@@ -32,5 +32,11 @@ func registerModules(r *risego.Router, db *database.DB, store *storage.Provider,
 		auth := routes.NoAuth
 		mod_index.Register(g, db, auth)
 	})
+	// 生成器扩展落点：rise make:module 新增模块默认登记到 /api/v1 + 会员 Bearer 鉴权包装（g/db/auth 在作用域内），
+	// 保证生成后可直接编译；如需挂到 /admin/api 或根路由，按上方对应分组手工调整其包装并保留 doctor 约定。
+	g := r.Group("/api/v1", func(*risego.Group) {})
+	auth := routes.RequireUserIdentity
+	_ = g
+	_ = auth
 	// </rise:modules>
 }

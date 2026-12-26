@@ -36,7 +36,6 @@ import (
 	commands "github.com/baibanser/modra/app/command"
 	"github.com/baibanser/modra/database/migrations"
 	"github.com/baibanser/modra/routes"
-	"github.com/baibanser/risego/v2/paginate"
 	"github.com/baibanser/risego/v2/view"
 	goredis "github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel"
@@ -246,10 +245,9 @@ func New() (*risego.App, *database.DB, error) {
 	}
 	// 页面模板：view 下按相对路径命名（index/index → index/index.html）。
 	// 配置或模板语法错误在 New 期 panic（启动即失败），见 docs/template/。
-	// pagination 模板函数由应用层显式组合 paginate.Links（view 不依赖 paginate）。
+	// 前台分页由 view/cms/partials/pagination.html 手写模板实现，不注册未使用的 paginate.Links 模板函数。
 	opts = append(opts, risego.WithViewConfig(view.Config{Directory: "view"}), risego.WithViewFuncs(template.FuncMap{
-		"pagination": func(p paginate.PageInfo) template.HTML { return paginate.Links(p) },
-		"tagURL":     cms.TagURL,
+		"tagURL": cms.TagURL,
 	}))
 	app := risego.New(opts...)
 	if err := initTracing(app); err != nil {
