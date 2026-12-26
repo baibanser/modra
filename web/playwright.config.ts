@@ -47,7 +47,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `cd .. && env RISEGO_APP_ADDR=:18080 RISEGO_DATABASE_DSN='${e2eDSN}' ADMIN_SESSION_INSECURE=true ADMIN_KEEP_LOGIN_SECRET='${secret}' RISEGO_ADMIN_LOGIN_CAPTCHA=false RISEGO_ADMIN_LOGIN_RATEACCOUNT=1000 RISEGO_ADMIN_LOGIN_RATEIP=1000 APP_DEBUG=true RISEGO_LOG_LEVEL=warn go run . serve`,
+      command: `cd .. && env RISEGO_APP_ADDR=:18080 RISEGO_DATABASE_DSN='${e2eDSN}' ADMIN_SESSION_INSECURE=true ADMIN_KEEP_LOGIN_SECRET='${secret}' RISEGO_ADMIN_LAYOUT_MULTIPLENAV=true RISEGO_ADMIN_LAYOUT_MULTIPLETAB=true RISEGO_ADMIN_LOGIN_CAPTCHA=false RISEGO_ADMIN_LOGIN_RATEACCOUNT=1000 RISEGO_ADMIN_LOGIN_RATEIP=1000 APP_DEBUG=true RISEGO_LOG_LEVEL=warn go run . serve`,
       url: 'http://127.0.0.1:18080/api/v1/healthz',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
@@ -55,7 +55,7 @@ export default defineConfig({
       stderr: 'pipe'
     },
     {
-      command: `cd .. && env RISEGO_APP_ADDR=:18081 RISEGO_DATABASE_DSN='${e2eDSN}' ADMIN_SESSION_INSECURE=true ADMIN_KEEP_LOGIN_SECRET='${secret}' RISEGO_ADMIN_LOGIN_RATEACCOUNT=1000 RISEGO_ADMIN_LOGIN_RATEIP=1000 RISEGO_LOG_LEVEL=warn go run . serve`,
+      command: `cd .. && env RISEGO_APP_ADDR=:18081 RISEGO_DATABASE_DSN='${e2eDSN}' ADMIN_SESSION_INSECURE=true ADMIN_KEEP_LOGIN_SECRET='${secret}' RISEGO_ADMIN_LAYOUT_MULTIPLENAV=true RISEGO_ADMIN_LAYOUT_MULTIPLETAB=true RISEGO_ADMIN_LOGIN_RATEACCOUNT=1000 RISEGO_ADMIN_LOGIN_RATEIP=1000 RISEGO_LOG_LEVEL=warn go run . serve`,
       url: 'http://127.0.0.1:18081/api/v1/healthz',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

@@ -1,7 +1,9 @@
 # Modra 本地基础设施（本机未安装 Docker 时可直接用本地 PostgreSQL/Redis 代替）
 services:
   postgres:
-    image: postgres:16-alpine
+    # RiseGo 自 v2.0.1 起支持矩阵收窄为 PostgreSQL 18；PG18 官方镜像数据目录为 /var/lib/postgresql（含版本子目录）。
+    # 从 PG16 旧卷 modra_pgdata 升级需先逻辑备份恢复（pg_dump/pg_restore）或 pg_upgrade，不能直接挂新镜像启动。
+    image: postgres:18-alpine
     container_name: modra-postgres
     environment:
       POSTGRES_USER: modra
@@ -11,7 +13,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - modra_pgdata:/var/lib/postgresql/data
+      - modra_pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U modra -d modra"]
       interval: 5s

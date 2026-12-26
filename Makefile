@@ -1,7 +1,7 @@
 # Modra 常用开发命令
 SHELL := /bin/sh
 
-.PHONY: dev build test test-integration lint fmt vet migrate migrate-status web-install web-build web-dev route-list e2e-db e2e screenshots perf-db
+.PHONY: dev build test test-integration lint fmt vet migrate migrate-status web-install web-build web-dev route-list e2e-db e2e screenshots perf-db doctor doctor-security config-check
 
 dev:
 	go run . serve
@@ -45,6 +45,15 @@ web-dev:
 
 route-list:
 	go run . route:list
+
+doctor:
+	rise doctor --json
+
+doctor-security:
+	rise doctor --security --json
+
+config-check:
+	go run . config:check --json
 
 e2e-db:
 	go run ./scripts/e2e-db

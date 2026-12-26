@@ -1,0 +1,18 @@
+{
+  ".agents/skills/risego-auth/SKILL.md": "f7275b3df1f96d841ec5e2be95f0c208f6ed550b5e27efd9254057ade3ff340d",
+  ".agents/skills/risego-cache-session/SKILL.md": "66d86af2a20b8eb83238e2267875b0e2e55d6b79a5d4e6be641d06d1db4cf49b",
+  ".agents/skills/risego-controller/SKILL.md": "93a896f502d9a805562c407a7b5a568228ab925139f87c2e0a9bd6d0fb25eb8f",
+  ".agents/skills/risego-database/SKILL.md": "0b12ef6c457c9636c15717febdcccec31e21e2f5aef33e8bc430bbfc73ab684c",
+  ".agents/skills/risego-deployment/SKILL.md": "5c4c01c400f1dbd215e7b09b235a186cfb4a04fe41a91804fd8df93009aa8fba",
+  ".agents/skills/risego-observability/SKILL.md": "81227f0d0f0ca46032970bd056d0b390498a3ab670ea4a1b53f32c8c266853b6",
+  ".agents/skills/risego-orm/SKILL.md": "b58750e9b6bd482b7da22b079bede5dcd0ad14ced2e3924cef0be46fbafe7793",
+  ".agents/skills/risego-plugin/SKILL.md": "448f42c487393ac73e05c36f01e5379d9c730a2d0195eba76b2016e938fe6d5a",
+  ".agents/skills/risego-project/SKILL.md": "97bee5f19a62532a75cd2c2153575a973c561d9e153e6a677ed4f2856948c3a8",
+  ".agents/skills/risego-queue/SKILL.md": "eb855ca9be630f0a6c0d029e6f5598e080d53aa871fce47bd8bca0aa2dda8221",
+  ".agents/skills/risego-request/SKILL.md": "f2f5b3eea124dab031fd0534d4aea4e9ae5d2daa6f7acc241221b9d52982dbe4",
+  ".agents/skills/risego-routing/SKILL.md": "f69b549bee4ae029ff2b97ec67aa286403973d2e7ff018299131c55cd48db9a2",
+  ".agents/skills/risego-schedule/SKILL.md": "593e8fcd536696ac4e5fad65b9cf6c2a72f950607b368d59359c3da401dd8b9a",
+  ".agents/skills/risego-storage-mail/SKILL.md": "6b92b70b9dcb62f5a5fda5eeaf4831075e1de1273f913c638db941039960c218",
+  ".agents/skills/risego-testing/SKILL.md": "39fa7906b86b2d4fd797fb98243b0d58fdc5ede4d0939b8ddc2ac7f7e314a08f",
+  ".agents/skills/risego-validation/SKILL.md": "9a5346f7f1e681cb14a786b8f2a2851111323504fe4641161af6efbee8b9cc6e"
+}

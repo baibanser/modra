@@ -1,10 +1,10 @@
 # Modra — FastAdmin 风格后台管理系统（P5 交付版）
 
-RiseGo v2.0.2 + PostgreSQL 16+ + Vue 3 / TypeScript。规划文档见 `docs/01-开发方案.md` 与 `docs/02-数据库字典.md`。
+RiseGo v2.1.6 + PostgreSQL 18 + Vue 3 / TypeScript。规划文档见 `docs/01-开发方案.md` 与 `docs/02-数据库字典.md`。
 
 当前已完成 P0–P5：四模块骨架、14 张业务表迁移（0001–0010，含压测补齐的会员时间索引、会员唯一索引与查询索引）、后台种子与 `admin:seed`、登录/验证码/会话/keeplogin、AdminAuth/AdminPerm/操作日志、`init` 与菜单树、后台布局（Header/Sidebar/AddTabs/ControlSidebar）、18 套皮肤切换、动态路由与守卫；权限管理（管理员、角色组树形授权、菜单规则树/拖拽/图标、管理员日志）；常规管理（配置中心 23 种控件、附件上传/管理/选择器、个人资料、清除缓存、分类管理）；会员管理（列表/编辑/删除/批量、会员组、会员规则、余额/积分事务调整与变动日志）与仪表盘（统计卡片 + ECharts 7 日注册趋势 + 系统信息）；以及 P5 的视觉回归与修复、18 皮肤/布局/响应式走查、Playwright E2E（22 用例）、安全用例、压测索引优化、运维命令、Docker 交付文件与接口/部署/验收文档。复审整改已完成：服务端 zh-cn 中文化（菜单/规则/配置/角色树）、`/index/init` 站点配置白名单（不再泄露 SMTP 密码等敏感项）、管理员范围收紧（全部所属组可见才可管理）、配置保存值校验、验证码常量时间比较、分片上传限额与过期清理、余额/积分日志权限节点、HTTP 403 不再误登出；FastAdmin Demo 对照截图见 `docs/screenshots/demo/`。
 
-> `go.mod` 使用发布模块版本 `github.com/baibanser/risego/v2 v2.0.2`，已移除本地 `replace`。
+> `go.mod` 使用发布模块版本 `github.com/baibanser/risego/v2 v2.1.6` 与 `github.com/baibanser/risego/storage/s3` 对齐快照，已移除本地 `replace`。
 > 如需重建带 `make:module`/`make:resource` 的 `rise` CLI，可在框架源码目录执行 `GOBIN=$PWD/.bin go install ./cmd/rise`。
 
 ## 文档索引
@@ -28,8 +28,8 @@ cp .env.example .env
 #   ADMIN_SESSION_INSECURE=true        # 仅本地 HTTP 开发
 #   ADMIN_KEEP_LOGIN_SECRET=<≥32 字节随机串>
 #   ADMIN_INIT_PASSWORD=Admin@123456   # 仅首次 admin:seed 使用
-# 注意：应用不会自动加载 .env，需先导入当前 shell（或由 systemd/Compose 注入环境变量）
-set -a; source .env; set +a
+# 启动时框架会自动加载 .env（进程环境变量优先；RISEGO_NO_DOTENV=1 可关闭）
+# 无需手动 source；也可继续用 systemd EnvironmentFile / Compose environment 注入
 go run . migrate
 go run . admin:seed
 go run . serve
@@ -45,7 +45,7 @@ cd web && npm install && npm run build   # 输出 ../public/admin；若服务已
 
 - 登录默认开启图形验证码（`config/admin.yaml` 的 `login.captcha`）；本机自动化验证可临时 `RISEGO_ADMIN_LOGIN_CAPTCHA=false`，生产保持默认 true。
 - 默认 `login.ip_check=true`，反向代理部署时需正确配置可信代理，否则登录 IP 变化会掉线（与 FastAdmin 一致）。
-- 未配置 `REDIS_ADDR` 时会话与缓存为单实例内存实现；多实例部署必须配置 Redis。
+- 会话/缓存由 `config/cache.yaml`（`driver: redis` + `addr`，或 `RISEGO_CACHE_*`）配置；旧变量 `REDIS_ADDR` 仍兼容。未配置 Redis 时为单实例内存实现，多实例部署必须配置 Redis。
 
 ## 云存储 S3（可选，前后台共享）
 

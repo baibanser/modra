@@ -26,6 +26,11 @@ export async function logout(page: Page): Promise<void> {
 }
 
 export async function openMenu(page: Page, groupTitle: string, childTitle: string): Promise<void> {
+  // 多级导航（layout.multiple_nav=true）时一级分组在顶栏 TopNav，先点顶栏分组让其子菜单进入侧栏。
+  const topLink = page.locator('.modra-topnav a', { hasText: groupTitle }).first()
+  if ((await topLink.count()) > 0) {
+    await topLink.click()
+  }
   const group = page.locator('.sidebar-menu > li.treeview', { hasText: groupTitle }).first()
   if ((await group.count()) > 0) {
     const isOpen = await group.evaluate((el) => el.classList.contains('menu-open'))
