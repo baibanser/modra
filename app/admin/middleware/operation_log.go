@@ -33,11 +33,12 @@ func OperationLog(logs *service.LogService) risego.Middleware {
 				!strings.HasPrefix(strings.ToLower(req.Header.Get("Content-Type")), "multipart/") {
 				params = c.All()
 			}
+			err := next(c)
+			// 控制器在 next(c) 内通过 SetOperationTitle 写入标题，必须在 next 之后读取。
 			title := service.OperationTitle(c)
 			if title == "" {
 				title = path
 			}
-			err := next(c)
 			if identity == nil || identity.Admin == nil {
 				return err
 			}

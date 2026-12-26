@@ -28,8 +28,12 @@ type Identity struct {
 }
 
 // WithIdentity 把身份写入请求上下文（由 AdminAuth 中间件调用）。
-func WithIdentity(c *risego.Context, id *Identity) {
-	c.Context = context.WithValue(c.Context, identityKey{}, id)
+// 返回 restore 恢复函数，调用方应在 next(c) 之后 defer restore()（ADR-102）。
+func WithIdentity(c *risego.Context, id *Identity) func() {
+	if c == nil {
+		return func() {}
+	}
+	return c.SetContext(context.WithValue(c.Context, identityKey{}, id))
 }
 
 // IdentityFrom 读取当前请求的管理员身份；未登录返回 nil。
@@ -42,11 +46,12 @@ func IdentityFrom(c *risego.Context) *Identity {
 }
 
 // SetOperationTitle 由控制器注入操作日志标题（如“添加管理员”“编辑角色组”）。
+// 标题由内层控制器写入、外层 OperationLog 在 next(c) 之后读取，因此不恢复上下文。
 func SetOperationTitle(c *risego.Context, title string) {
 	if c == nil || c.Context == nil {
 		return
 	}
-	c.Context = context.WithValue(c.Context, opTitleKey{}, title)
+	c.SetContext(context.WithValue(c.Context, opTitleKey{}, title))
 }
 
 // OperationTitle 读取控制器注入的日志标题。

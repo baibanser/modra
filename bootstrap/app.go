@@ -169,11 +169,29 @@ func New() (*risego.App, *database.DB, error) {
 		return nil, nil, err
 	}
 	storageCfg = storageCfg.WithDefaults()
+	// 缓存与会话：配置 REDIS_ADDR 时与 Session 共用 Redis；否则使用内存实现（单实例/开发）。
+	var cacheStore cache.Store = cachememory.New()
+	var sessionStore session.Store = memory.New()
+	var redisClient *goredis.Client
+	healthChecks := map[string]risego.HealthCheck{}
+	if redisAddr := os.Getenv("REDIS_ADDR"); redisAddr != "" {
+		redisClient = goredis.NewClient(&goredis.Options{Addr: redisAddr})
+		sessionStore = sessionredis.New(redisClient, 24*time.Hour)
+		cacheStore = cacheredis.New(redisClient)
+		healthChecks["redis"] = func(ctx context.Context) error {
+			return redisClient.Ping(ctx).Err()
+		}
+	} else {
+		slog.Warn("默认内存 Session/缓存仅适合单实例/开发；生产请配置 REDIS_ADDR 使用 Redis")
+	}
 	var db *database.DB
 	// 监听地址统一 canonical RISEGO_APP_ADDR，兼容历史 APP_ADDR。
 	opts := []risego.Option{
 		risego.WithAddr(envOr("RISEGO_APP_ADDR", envOr("APP_ADDR", ":8080"))),
 		risego.WithLogger(logger),
+	}
+	if len(healthChecks) > 0 {
+		opts = append(opts, risego.WithHealthChecks(healthChecks))
 	}
 	if dbCfg.DSN != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -201,36 +219,11 @@ func New() (*risego.App, *database.DB, error) {
 		return nil, nil, err
 	}
 	mt := metrics.New()
-
-	// 缓存：配置 REDIS_ADDR 时与 Session 共用 Redis；否则使用内存实现（单实例/开发）。
-	var cacheStore cache.Store = cachememory.New()
-	var sessionStore session.Store = memory.New()
-	var redisClient *goredis.Client
-	if redisAddr := os.Getenv("REDIS_ADDR"); redisAddr != "" {
-		redisClient = goredis.NewClient(&goredis.Options{Addr: redisAddr})
-		sessionStore = sessionredis.New(redisClient, 24*time.Hour)
-		cacheStore = cacheredis.New(redisClient)
-	} else {
-		slog.Warn("默认内存 Session/缓存仅适合单实例/开发；生产请配置 REDIS_ADDR 使用 Redis")
-	}
 	secret := keepLoginSecret(logger)
 
-	middlewares := []risego.Middleware{
-		middleware.RequestID(),
-		middleware.AccessLog(logger),
-		middleware.Metrics(mt),
-		middleware.Trace(),
-		// Recover 位于观测中间件内侧：panic 请求仍写入 AccessLog/Metrics 500。
-		middleware.Recover(),
-		// CSP 放松 img-src data:/blob:（登录图形验证码为 data URL、上传预览/导出可能用 blob:），
-		// style-src 允许 'unsafe-inline'（Vue/ECharts/wangEditor 内联样式）；脚本仍仅允许同源。
-		middleware.SecurityHeaders(middleware.SecurityHeadersOptions{
-			CSP: "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
-		}),
-		middleware.BodyLimit(adminCfg.Upload.MaxSize + (1 << 20)),
-		middleware.RateLimit(envInt("RATE_LIMIT_PER_MIN", 600), time.Minute),
-		middleware.CORS(middleware.CORSOptions{}),
-	}
+	// 基础设施全局链（ADR-102）：健康检查/指标端点在业务中间件之前，同样具备日志、
+	// 指标、Trace、Recover、安全头与请求体限制。
+	app.UseInfrastructure(infraMiddlewares(logger, mt, adminCfg.Upload.MaxSize+(1<<20))...)
 	// 后台 Session：Cookie 名 fastadmin_session、SameSite=Lax、空闲 30 分钟、绝对 24 小时。
 	// 本地 HTTP 开发通过 ADMIN_SESSION_INSECURE=true 关闭 Secure（仅 dev）。
 	sessionCfg := session.Config{
@@ -247,11 +240,8 @@ func New() (*risego.App, *database.DB, error) {
 		sessionCfg.Secure = false
 		sessionCfg.AllowInsecure = true
 	}
-	middlewares = append(middlewares,
-		middleware.Session(sessionStore, sessionCfg),
-		csrfWithAPIExemption(),
-	)
-	app.Use(middlewares...)
+	// 业务全局链（ADR-102）：仅作用于业务路由，基础设施健康检查端点不经限流/Session/CSRF。
+	app.Use(businessMiddlewares(sessionStore, sessionCfg, envInt("RATE_LIMIT_PER_MIN", 600))...)
 	if db != nil {
 		app.OnShutdown(risego.StageClose, "database", func(ctx context.Context) error {
 			db.Close()
@@ -280,14 +270,7 @@ func New() (*risego.App, *database.DB, error) {
 		// /metrics：仅配置 METRICS_TOKEN 时注册并要求 Authorization: Bearer <token>（常量时间比较）；
 		// 未配置时不暴露端点，生产请同时置于内网/网关鉴权之后。
 		if metricsToken != "" {
-			r.Get("/metrics", func(c *risego.Context) error {
-				got := c.Header("Authorization")
-				if subtle.ConstantTimeCompare([]byte(got), []byte("Bearer "+metricsToken)) != 1 {
-					return risego.ErrUnauthorized
-				}
-				c.ServeHTTP(mt.Handler())
-				return nil
-			})
+			r.Get("/metrics", metricsEndpoint(mt, metricsToken))
 		}
 		registerModules(r, db, routes.RequireAuth, store, admin.Deps{
 			DB: db, Cache: cacheStore, Config: adminCfg, Logger: logger, Secret: secret, Auth: routes.RequireAuth, Storage: store,
@@ -300,6 +283,48 @@ func New() (*risego.App, *database.DB, error) {
 		routes.RegisterWeb(r, store)
 	})
 	return app, db, nil
+}
+
+// infraMiddlewares 返回基础设施全局中间件（ADR-102）：作用于全部请求，
+// 含内置健康检查（/healthz、/readyz）与自鉴权的 /metrics。
+func infraMiddlewares(logger *slog.Logger, mt *metrics.Metrics, maxBody int64) []risego.Middleware {
+	return []risego.Middleware{
+		middleware.RequestID(),
+		middleware.AccessLog(logger),
+		middleware.Metrics(mt),
+		middleware.Trace(),
+		// Recover 位于观测中间件内侧：panic 请求仍写入 AccessLog/Metrics 500。
+		middleware.Recover(),
+		// CSP 放松 img-src data:/blob:（登录图形验证码为 data URL、上传预览/导出可能用 blob:），
+		// style-src 允许 'unsafe-inline'（Vue/ECharts/wangEditor 内联样式）；脚本仍仅允许同源。
+		middleware.SecurityHeaders(middleware.SecurityHeadersOptions{
+			CSP: "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+		}),
+		middleware.BodyLimit(maxBody),
+		middleware.CORS(middleware.CORSOptions{}),
+	}
+}
+
+// businessMiddlewares 返回业务全局中间件（ADR-102）：仅作用于业务路由，
+// 健康检查基础设施端点不经限流/Session/CSRF。
+func businessMiddlewares(sessionStore session.Store, sessionCfg session.Config, ratePerMin int) []risego.Middleware {
+	return []risego.Middleware{
+		middleware.RateLimit(ratePerMin, time.Minute),
+		middleware.Session(sessionStore, sessionCfg),
+		csrfWithAPIExemption(),
+	}
+}
+
+// metricsEndpoint 返回自鉴权的 /metrics 处理器：要求 Authorization: Bearer <token>（常量时间比较）。
+func metricsEndpoint(mt *metrics.Metrics, token string) risego.Handler {
+	return func(c *risego.Context) error {
+		got := c.Header("Authorization")
+		if subtle.ConstantTimeCompare([]byte(got), []byte("Bearer "+token)) != 1 {
+			return risego.ErrUnauthorized
+		}
+		c.ServeHTTP(mt.Handler())
+		return nil
+	}
 }
 
 // Execute 应用二进制内置子命令入口（D14）：serve / migrate / route:list 等。

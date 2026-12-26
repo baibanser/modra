@@ -46,7 +46,8 @@ func AdminAuth(auth *service.AuthService, menu *service.MenuService) risego.Midd
 				slog.Error("计算管理员权限失败", "admin_id", admin.ID, "err", err)
 				return response.Fail(c, "操作失败")
 			}
-			service.WithIdentity(c, &service.Identity{Admin: admin, Access: access})
+			restore := service.WithIdentity(c, &service.Identity{Admin: admin, Access: access})
+			defer restore()
 			return next(c)
 		}
 	}

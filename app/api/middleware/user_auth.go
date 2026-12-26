@@ -21,7 +21,8 @@ func UserAuth(users *service.UserService) risego.Middleware {
 			if err != nil {
 				return err
 			}
-			service.WithIdentity(c, id)
+			restore := service.WithIdentity(c, id)
+			defer restore()
 			return next(c)
 		}
 	}

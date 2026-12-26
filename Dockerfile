@@ -35,5 +35,5 @@ ENV RISEGO_APP_ADDR=:8080 \
 EXPOSE 8080
 VOLUME ["/app/storage"]
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:8080/api/v1/healthz || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1
 CMD ["/app/modra", "serve"]

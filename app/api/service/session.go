@@ -19,11 +19,12 @@ type Identity struct {
 }
 
 // WithIdentity 把认证身份写入请求上下文（由 UserAuth 中间件调用）。
-func WithIdentity(c *risego.Context, id *Identity) {
+// 返回 restore 恢复函数，调用方应在 next(c) 之后 defer restore()（ADR-102）。
+func WithIdentity(c *risego.Context, id *Identity) func() {
 	if c == nil || c.Context == nil {
-		return
+		return func() {}
 	}
-	c.Context = context.WithValue(c.Context, identityKey{}, id)
+	return c.SetContext(context.WithValue(c.Context, identityKey{}, id))
 }
 
 // IdentityFrom 读取当前请求的会员身份；未登录返回 nil。
