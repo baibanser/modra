@@ -1,0 +1,9 @@
+{{ if gt .Pagination.TotalPages 1 }}
+<nav class="pagination" aria-label="分页导航">
+  {{ if .Pagination.HasPrev }}<a href="{{ .Pagination.PrevURL }}" class="page-link prev">上一页</a>{{ else }}<span class="page-link prev disabled">上一页</span>{{ end }}
+  {{ range .Pagination.Pages }}
+    {{ if .Ellipsis }}<span class="page-ellipsis">…</span>{{ else if .Current }}<span class="page-link current">{{ .Label }}</span>{{ else }}<a href="{{ .URL }}" class="page-link">{{ .Label }}</a>{{ end }}
+  {{ end }}
+  {{ if .Pagination.HasNext }}<a href="{{ .Pagination.NextURL }}" class="page-link next">下一页</a>{{ else }}<span class="page-link next disabled">下一页</span>{{ end }}
+</nav>
+{{ end }}

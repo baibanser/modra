@@ -1,0 +1,20 @@
+{layout name="cms/layout" /}
+<div class="container page-section">
+  <nav class="breadcrumb"><a href="/">首页</a><span>/</span><span>{{ .Page.Title }}</span></nav>
+  <article class="cms-page">
+    <h1 class="archive-title">{{ .Page.Title }}</h1>
+    <div class="archive-content">{{ .ContentSafe }}</div>
+    <div class="archive-meta"><span>浏览 {{ .Page.Views }}</span>{{ if .Page.UpdateTime }}<span>更新于 {{ .Page.UpdateTime }}</span>{{ end }}</div>
+  </article>
+  {{ if .Blocks.page_bottom }}
+  <section class="block-section">
+    {{ range .Blocks.page_bottom }}
+    <div class="cms-block">
+      {{ if .Image }}<img class="cms-block__image" src="{{ .Image }}" alt="{{ .Title }}">{{ end }}
+      {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+      <div class="cms-block__content">{{ .ContentSafe }}</div>
+    </div>
+    {{ end }}
+  </section>
+  {{ end }}
+</div>

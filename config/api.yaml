@@ -1,0 +1,20 @@
+# API 模块配置（bootstrap 以 app/api/settings.Config 加载；环境变量前缀 RISEGO_API_，
+# 字段按 Go 字段名大写覆盖，嵌套结构体用 _ 连接，如 RISEGO_API_LOGIN_MAXFAILURE）
+# 会员接口认证走 Authorization: Bearer <JWT>（HS256），不使用 Cookie Session。
+
+# 登录令牌有效期与签名说明：签名密钥复用 ADMIN_KEEP_LOGIN_SECRET / RISEGO_AUTH_SECRET，
+# 未配置时由 bootstrap 生成进程内临时密钥（重启后旧 Token 失效）。
+token_ttl: 24h            # 登录令牌有效期
+default_group_id: 1       # 新注册会员默认会员组 ID（须为 normal 状态）
+
+# 登录限流与连续失败锁定（对齐后台策略）
+login:
+  failure_retry: true     # 是否开启连续失败锁定
+  max_failure: 10         # 连续失败上限，达到后锁定
+  lock_hours: 24          # 锁定时长（小时）
+  rate_account: 10        # 每分钟单账号+IP 登录尝试上限（双层限流之一）
+  rate_ip: 30             # 每分钟单 IP 登录尝试上限
+
+# 注册限流
+register:
+  rate_ip: 20             # 每分钟单 IP 注册尝试上限

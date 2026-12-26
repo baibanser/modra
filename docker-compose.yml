@@ -1,0 +1,83 @@
+# Modra 本地基础设施（本机未安装 Docker 时可直接用本地 PostgreSQL/Redis 代替）
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: modra-postgres
+    environment:
+      POSTGRES_USER: modra
+      POSTGRES_PASSWORD: modra
+      POSTGRES_DB: modra
+      TZ: Asia/Shanghai
+    ports:
+      - "5432:5432"
+    volumes:
+      - modra_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U modra -d modra"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: modra-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - modra_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: modra-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      RISEGO_APP_ADDR: ":8080"
+      RISEGO_DATABASE_DSN: "postgres://modra:modra@postgres:5432/modra?sslmode=disable"
+      REDIS_ADDR: "redis:6379"
+      # 本地 HTTP 演示默认关闭 Cookie Secure；生产 HTTPS 请删除下面一行并配置真实密钥
+      ADMIN_SESSION_INSECURE: "true"
+      ADMIN_KEEP_LOGIN_SECRET: "${ADMIN_KEEP_LOGIN_SECRET:-01234567890123456789012345678901}"
+      ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-Admin@123456}"
+      RISEGO_LOG_FORMAT: "text"
+      # 启用云存储 S3（全局共享；可选，配置文件 config/storage.yaml）：driver=s3 并配置 bucket/凭证
+      # RISEGO_STORAGE_DRIVER: "s3"
+      # RISEGO_STORAGE_S3_BUCKET: "modra-uploads"
+      # RISEGO_STORAGE_S3_REGION: "us-east-1"
+      # RISEGO_STORAGE_S3_ENDPOINT: "http://minio:9000"
+      # RISEGO_STORAGE_S3_PATHSTYLE: "true"
+      # AWS_ACCESS_KEY_ID: ""
+      # AWS_SECRET_ACCESS_KEY: ""
+    ports:
+      - "8080:8080"
+    volumes:
+      - modra_storage:/app/storage
+    # 启动时自动迁移，并在初始管理员不存在时写入种子（admin:seed 幂等）
+    command: ["sh", "-c", "/app/modra migrate && /app/modra admin:seed && exec /app/modra serve"]
+
+  # 可选：docker compose --profile tools up -d
+  adminer:
+    image: adminer:4
+    container_name: modra-adminer
+    profiles: ["tools"]
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  modra_pgdata:
+  modra_redisdata:
+  modra_storage:

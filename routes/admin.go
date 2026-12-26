@@ -1,0 +1,18 @@
+// Package routes 负责根路由层的薄接线：这里只把 /admin/api 分组挂到 admin 模块，
+// 具体资源路由与中间件由 app/admin 模块的 Mount 维护。
+package routes
+
+import (
+	"github.com/baibanser/modra/app/admin"
+	"github.com/baibanser/risego/v2"
+)
+
+// AdminAPIPrefix 是后台接口统一前缀（FastAdmin 协议 /admin/api/*）。
+const AdminAPIPrefix = "/admin/api"
+
+// RegisterAdmin 将 admin 模块挂载到 /admin/api。
+func RegisterAdmin(r *risego.Router, deps admin.Deps) {
+	r.Group(AdminAPIPrefix, func(g *risego.Group) {
+		admin.Mount(g, deps)
+	})
+}

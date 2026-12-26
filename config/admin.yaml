@@ -1,0 +1,39 @@
+# 后台模块配置（bootstrap 以 settings.Config 加载；环境变量前缀 RISEGO_ADMIN_，
+# 按 Go 字段名整体大写覆盖，嵌套结构体用 _ 连接，如 RISEGO_ADMIN_LOGIN_CAPTCHA、RISEGO_ADMIN_LOGIN_IPCHECK）
+# 后台认证走 Session + CSRF，不使用 Bearer JWT。
+
+# 会话配置（对齐规划 §5.2.2）
+session_cookie_name: fastadmin_session
+session_idle_timeout: 30m
+session_absolute_timeout: 24h
+# 仅本地 HTTP 开发设为 true（也可用环境变量 ADMIN_SESSION_INSECURE=true）
+session_insecure: false
+
+# 登录开关（默认对齐 FastAdmin 配置）
+login:
+  captcha: true          # 登录验证码（自动化验证可用 RISEGO_ADMIN_LOGIN_CAPTCHA=false 临时关闭）
+  failure_retry: true    # 连续失败锁定
+  unique: false          # 单点登录（同一管理员只允许一处登录）
+  ip_check: true         # 校验登录 IP；反向代理后需正确配置可信代理
+  keep_hours: 24         # “保持登录”有效小时数
+  max_failure: 10        # 连续失败上限，达到后锁定 1 天
+  rate_account: 10       # 每分钟单账号+IP 登录尝试上限（双层限流之一）
+  rate_ip: 30            # 每分钟单 IP 登录尝试上限
+
+# 后台布局默认值（前端可覆盖并持久化到本地）
+layout:
+  skin: skin-green
+  multiple_nav: true
+  multiple_tab: false
+  show_submenu: false
+  breadcrumb: false
+
+# 是否开发环境（对齐 FastAdmin app_debug：开启后 general/config/add 可用）
+app_debug: false
+
+# 上传配置（对齐 FastAdmin upload.php 默认值）
+upload:
+  maxsize: 10485760        # 单文件上限 10MB（字节）
+  mimetype: "jpg,png,bmp,jpeg,gif,webp,zip,rar,wav,mp4,mp3,webm"
+  chunking: false          # 是否开启分片上传
+  chunksize: 2097152       # 分片大小 2MB（字节）

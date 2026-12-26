@@ -1,0 +1,14 @@
+{layout name="cms/layout" /}
+<div class="container page-section">
+  <nav class="breadcrumb"><a href="/">首页</a><span>/</span><span>标签：{{ .TagName }}</span></nav>
+  <div class="section-head">
+    <h1>标签：{{ .TagName }}</h1>
+    <span class="muted">共 {{ .Pagination.Total }} 篇内容</span>
+  </div>
+  {{ if .Archives }}
+  {include file="cms/partials/cards" /}
+  {include file="cms/partials/pagination" /}
+  {{ else }}
+  <p class="empty">该标签下暂无内容</p>
+  {{ end }}
+</div>

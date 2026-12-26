@@ -1,0 +1,48 @@
+/*
+ * FastAdmin 1.6.11 视觉令牌（规划 §6.3.1）。
+ * 仅用于自研 Fa* 组件与视觉回归断言；业务页面优先直接使用 fa-assets 中的 Bootstrap/AdminLTE 原类名。
+ */
+:root {
+  --fa-sidebar-width: 230px;
+  --fa-sidebar-collapsed-width: 50px;
+  --fa-header-height: 50px;
+  --fa-logo-width: 230px;
+
+  --fa-body-bg: #f1f4f6;
+  --fa-content-bg: #f1f4f6;
+  --fa-panel-bg: #fff;
+  --fa-sidebar-bg: #222d32;
+  --fa-sidebar-sub-bg: #1a2226;
+  --fa-sidebar-color: rgba(255, 255, 255, 0.6);
+  --fa-sidebar-active-color: #fff;
+
+  --fa-primary: #4e73df;
+  --fa-link: #4397fd;
+  --fa-btn-primary: #444c69;
+  --fa-success: #18bc9c;
+  --fa-info: #1688f1;
+  --fa-warning: #f39c12;
+  --fa-danger: #f75444;
+
+  --fa-text: #333;
+  --fa-text-secondary: #777;
+  --fa-text-muted: #999;
+  --fa-border: #ddd;
+  --fa-panel-border: #f4f4f4;
+  --fa-radius: 3px;
+
+  --fa-font: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --fa-font-size: 14px;
+  --fa-line-height: 1.5715;
+  --fa-control-font-size: 13px;
+  --fa-control-height: 33px;
+
+  --fa-table-head-bg: #fff;
+  --fa-table-stripe-bg: #f9f9f9;
+  --fa-tab-active-bg: #f1f4f6;
+  --fa-tab-color: #95a5a6;
+  --fa-tab-active-color: #2c3e50;
+  --fa-panel-intro-bg: #e8edf0;
+
+  --fa-toast-timeout: 5000ms;
+}

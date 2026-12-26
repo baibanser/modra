@@ -1,0 +1,38 @@
+{layout name="cms/layout" /}
+<div class="container page-section">
+  <nav class="breadcrumb"><a href="/">首页</a><span>/</span><span>{{ .Special.Title }}</span></nav>
+  <header class="special-head">
+    {{ if .Special.Banner }}<img class="special-head__banner" src="{{ .Special.Banner }}" alt="{{ .Special.Title }}">{{ else if .Special.Image }}<img class="special-head__banner" src="{{ .Special.Image }}" alt="{{ .Special.Title }}">{{ end }}
+    <div class="special-head__text">
+      <h1>{{ .Special.Title }}</h1>
+      {{ if .Special.Intro }}<p>{{ .Special.Intro }}</p>{{ end }}
+      {{ if .Special.Tags }}
+      <div class="tag-list">
+        {{ range .Special.Tags }}<a class="tag" href="{{ .URL }}">#{{ .Name }}</a>{{ end }}
+      </div>
+      {{ end }}
+      <div class="archive-meta"><span>浏览 {{ .Special.Views }}</span></div>
+    </div>
+  </header>
+  {{ if .Blocks.special_banner }}
+  <section class="block-section">
+    {{ range .Blocks.special_banner }}
+    <div class="cms-block">
+      {{ if .Image }}<img class="cms-block__image" src="{{ .Image }}" alt="{{ .Title }}">{{ end }}
+      {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+      <div class="cms-block__content">{{ .ContentSafe }}</div>
+    </div>
+    {{ end }}
+  </section>
+  {{ end }}
+  <div class="section-head">
+    <h2>专题内容</h2>
+    <span class="muted">共 {{ .Pagination.Total }} 篇内容</span>
+  </div>
+  {{ if .Archives }}
+  {include file="cms/partials/cards" /}
+  {include file="cms/partials/pagination" /}
+  {{ else }}
+  <p class="empty">该专题下暂无内容</p>
+  {{ end }}
+</div>

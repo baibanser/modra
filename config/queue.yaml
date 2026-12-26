@@ -1,0 +1,4 @@
+# 占位文件：当前未被 bootstrap/app.go 加载，修改本文件不生效。
+# 队列配置（D13：v1 仅 PostgreSQL 驱动）
+# driver: postgres       # D13：v1 仅 PostgreSQL
+# concurrency: 4

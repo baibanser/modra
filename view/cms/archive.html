@@ -1,0 +1,50 @@
+{layout name="cms/layout" /}
+<div class="container page-section archive-layout">
+  <article class="archive-detail">
+    <nav class="breadcrumb">
+      <a href="/">首页</a><span>/</span>
+      {{ if .Archive.Channel }}<a href="{{ .Archive.Channel.URL }}">{{ .Archive.Channel.Name }}</a><span>/</span>{{ end }}
+      <span>{{ .Archive.Title }}</span>
+    </nav>
+    <h1 class="archive-title">{{ .Archive.Title }}</h1>
+    <div class="archive-meta">
+      <span>{{ .Archive.PublishTime }}</span>
+      <span>浏览 {{ .Archive.Views }}</span>
+      {{ if .Archive.ChannelName }}<span>{{ .Archive.ChannelName }}</span>{{ end }}
+    </div>
+    {{ if .Archive.Tags }}
+    <div class="tag-list">
+      {{ range .Archive.Tags }}<a class="tag" href="{{ tagURL . }}">#{{ . }}</a>{{ end }}
+    </div>
+    {{ end }}
+    <div class="archive-content">{{ .ContentSafe }}</div>
+    {{ if .Archive.Specials }}
+    <div class="tag-list archive-specials">
+      <span class="muted">所属专题：</span>
+      {{ range .Archive.Specials }}<a class="tag" href="{{ .URL }}">{{ .Title }}</a>{{ end }}
+    </div>
+    {{ end }}
+    {{ if .Archive.DisplayFields }}
+    <dl class="extra-fields">
+      {{ range .Archive.DisplayFields }}
+      <div class="extra-field"><dt>{{ .Title }}</dt><dd>{{ .Value }}</dd></div>
+      {{ end }}
+    </dl>
+    {{ end }}
+    <nav class="prevnext">
+      {{ if .Archive.Prev }}<a class="prevnext__item prev" href="{{ .Archive.Prev.URL }}">上一篇：{{ .Archive.Prev.Title }}</a>{{ end }}
+      {{ if .Archive.Next }}<a class="prevnext__item next" href="{{ .Archive.Next.URL }}">下一篇：{{ .Archive.Next.Title }}</a>{{ end }}
+    </nav>
+  </article>
+  {{ if .Blocks.archive_bottom }}
+  <section class="block-section">
+    {{ range .Blocks.archive_bottom }}
+    <div class="cms-block">
+      {{ if .Image }}<img class="cms-block__image" src="{{ .Image }}" alt="{{ .Title }}">{{ end }}
+      {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+      <div class="cms-block__content">{{ .ContentSafe }}</div>
+    </div>
+    {{ end }}
+  </section>
+  {{ end }}
+</div>

@@ -1,0 +1,56 @@
+{layout name="cms/layout" /}
+<div class="container page-section">
+  <nav class="breadcrumb"><a href="/">首页</a><span>/</span><span>{{ .Channel.Name }}</span></nav>
+  <header class="channel-head">
+    {{ if .Channel.Image }}<img class="channel-head__image" src="{{ .Channel.Image }}" alt="{{ .Channel.Name }}">{{ end }}
+    <div class="channel-head__text">
+      <h1>{{ .Channel.Name }}</h1>
+      {{ if .Channel.Description }}<p>{{ .Channel.Description }}</p>{{ end }}
+    </div>
+  </header>
+  {{ if .Channel.Children }}
+  <section class="subchannels">
+    <h2>子栏目</h2>
+    <div class="subchannel-grid">
+      {{ range .Channel.Children }}<a class="subchannel-card" href="{{ .URL }}">{{ .Name }}</a>{{ end }}
+    </div>
+  </section>
+  {{ end }}
+  {{ if .Page }}
+  <article class="cms-page">
+    <div class="archive-content">{{ .PageContentSafe }}</div>
+    <div class="archive-meta"><span>浏览 {{ .Page.Views }}</span></div>
+  </article>
+  {{ else }}
+  {{ if .Notice }}<div class="notice">{{ .Notice }}</div>{{ end }}
+  {{ if .Archives }}
+  {include file="cms/partials/cards" /}
+  {include file="cms/partials/pagination" /}
+  {{ else if not .Notice }}
+  <p class="empty">暂无内容</p>
+  {{ end }}
+  {{ end }}
+  {{ if .Blocks.channel_sidebar }}
+  <section class="block-section">
+    <h2>推荐</h2>
+    {{ range .Blocks.channel_sidebar }}
+    <div class="cms-block">
+      {{ if .Image }}<img class="cms-block__image" src="{{ .Image }}" alt="{{ .Title }}">{{ end }}
+      {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+      <div class="cms-block__content">{{ .ContentSafe }}</div>
+    </div>
+    {{ end }}
+  </section>
+  {{ end }}
+  {{ if .Blocks.channel_bottom }}
+  <section class="block-section">
+    {{ range .Blocks.channel_bottom }}
+    <div class="cms-block">
+      {{ if .Image }}<img class="cms-block__image" src="{{ .Image }}" alt="{{ .Title }}">{{ end }}
+      {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+      <div class="cms-block__content">{{ .ContentSafe }}</div>
+    </div>
+    {{ end }}
+  </section>
+  {{ end }}
+</div>

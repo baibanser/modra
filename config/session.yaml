@@ -1,0 +1,6 @@
+# 占位文件：当前未被 bootstrap/app.go 加载，修改本文件不生效。
+# 实际会话配置见 config/admin.yaml（session_*）与环境变量 ADMIN_SESSION_INSECURE。
+# 会话配置（总纲 §6.4）
+# cookie_name: __Host-session
+# idle_timeout: 30m
+# absolute_timeout: 24h

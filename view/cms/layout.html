@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ .Meta.Title }}</title>
+  {{ if .Meta.Keywords }}<meta name="keywords" content="{{ .Meta.Keywords }}">{{ end }}
+  {{ if .Meta.Description }}<meta name="description" content="{{ .Meta.Description }}">{{ end }}
+  {{ if .Meta.Canonical }}<link rel="canonical" href="{{ .Meta.Canonical }}">{{ end }}
+  <link rel="stylesheet" href="/cms-assets/app.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container site-header__inner">
+    <a class="site-brand" href="/">
+      {{ if .Site.Sitelogo }}<img class="site-logo" src="{{ .Site.Sitelogo }}" alt="{{ .Site.Sitename }}">{{ end }}
+      <span>{{ if .Site.Sitename }}{{ .Site.Sitename }}{{ else }}CMS{{ end }}</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="/" class="site-nav__link{{ if eq .CurrentPath "/" }} is-active{{ end }}">首页</a>
+      {{ range .Nav }}
+      <span class="site-nav__item">
+        <a href="{{ .URL }}" class="site-nav__link{{ if .Active }} is-active{{ end }}"{{ if .NewTab }} target="_blank" rel="noopener"{{ end }}>{{ .Name }}</a>
+        {{ if .Children }}
+        <span class="site-nav__children">
+          {{ range .Children }}<a href="{{ .URL }}" class="site-nav__child"{{ if .NewTab }} target="_blank" rel="noopener"{{ end }}>{{ .Name }}</a>{{ end }}
+        </span>
+        {{ end }}
+      </span>
+      {{ end }}
+    </nav>
+    <form class="site-search" action="/search.html" method="get" role="search">
+      <input type="text" name="q" placeholder="搜索内容..." aria-label="搜索">
+      <button type="submit">搜索</button>
+    </form>
+  </div>
+</header>
+<main class="site-main">
+{__CONTENT__}
+</main>
+<footer class="site-footer">
+  <div class="container">© {{ .Year }} {{ if .Site.Sitename }}{{ .Site.Sitename }}{{ else }}CMS{{ end }}</div>
+</footer>
+<script src="/cms-assets/app.js" defer></script>
+</body>
+</html>

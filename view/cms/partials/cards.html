@@ -1,0 +1,19 @@
+{{ if .Archives }}
+<div class="card-grid">
+  {{ range .Archives }}
+  <article class="archive-card">
+    {{ if .Image }}<a class="archive-card__thumb" href="{{ .URL }}"><img src="{{ .Image }}" alt="{{ .Title }}" loading="lazy"></a>{{ end }}
+    <div class="archive-card__body">
+      <h3 class="archive-card__title"><a href="{{ .URL }}">{{ .Title }}</a></h3>
+      <div class="archive-card__meta">
+        <a href="{{ .ChannelURL }}">{{ .ChannelName }}</a>
+        <span>{{ .PublishTime }}</span>
+        <span>浏览 {{ .Views }}</span>
+      </div>
+      {{ if .Description }}<p class="archive-card__desc">{{ .Description }}</p>{{ end }}
+      {{ if .Tags }}<div class="tag-list">{{ range .Tags }}<a class="tag" href="{{ tagURL . }}">#{{ . }}</a>{{ end }}</div>{{ end }}
+    </div>
+  </article>
+  {{ end }}
+</div>
+{{ end }}

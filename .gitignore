@@ -1,0 +1,32 @@
+# 二进制与本地工具
+/modra
+/rise
+/myapp-server
+/bin/
+/.bin/
+/.tmp/
+*.exe
+*.test
+*.out
+
+# 运行时
+.env
+storage/logs/*
+!storage/logs/.gitkeep
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/chunks/*
+!storage/chunks/.gitkeep
+
+# 前端
+web/node_modules/
+web/dist/
+/public/admin/
+
+# IDE / 系统
+.DS_Store
+
+# E2E/Playwright
+web/test-results/
+web/playwright-report/
+web/blob-report/

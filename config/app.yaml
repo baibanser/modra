@@ -1,0 +1,5 @@
+# 占位文件：当前未被 bootstrap/app.go 加载，修改本文件不生效。
+# 监听地址由 RISEGO_APP_ADDR（兼容 APP_ADDR）控制。
+# 应用配置示例（按需在 bootstrap 中通过 config.Load 读取；starter 监听地址优先 RISEGO_APP_ADDR，兼容 APP_ADDR）
+# app_name: myapp
+# env: dev

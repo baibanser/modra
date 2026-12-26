@@ -1,0 +1,5 @@
+# 占位文件：当前未被 bootstrap/app.go 加载，修改本文件不生效。
+# 实际缓存由 bootstrap/app.go 按 REDIS_ADDR 选择 Redis 或内存实现。
+# 缓存配置（D16）
+# driver: redis          # memory / redis
+# addr: localhost:6379

@@ -1,0 +1,47 @@
+{layout name="cms/layout" /}
+{{ if .Blocks.home_banner }}
+<section class="container page-section block-section">
+  {{ range .Blocks.home_banner }}
+  <div class="cms-block">
+    {{ if .Image }}<a href="{{ if .URL }}{{ .URL }}{{ else }}#{{ end }}"><img class="cms-block__image" src="{{ .Image }}" alt="{{ .Title }}"></a>{{ end }}
+    {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+    <div class="cms-block__content">{{ .ContentSafe }}</div>
+  </div>
+  {{ end }}
+</section>
+{{ end }}
+<section class="hero">
+  <div class="container hero__inner">
+    <h1>{{ if .Site.Title }}{{ .Site.Title }}{{ else if .Site.Sitename }}{{ .Site.Sitename }}{{ else }}首页{{ end }}</h1>
+    {{ if .Site.Description }}<p class="hero__desc">{{ .Site.Description }}</p>{{ end }}
+  </div>
+</section>
+{{ if .Blocks.home_notice }}
+<section class="container block-section">
+  {{ range .Blocks.home_notice }}
+  <div class="cms-block cms-block--notice">
+    {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+    <div class="cms-block__content">{{ .ContentSafe }}</div>
+  </div>
+  {{ end }}
+</section>
+{{ end }}
+<section class="container page-section">
+  <div class="section-head">
+    <h2>最新内容</h2>
+    <a class="more-link" href="/search.html">搜索全部</a>
+  </div>
+  {include file="cms/partials/cards" /}
+  {{ if not .Archives }}<p class="empty">暂无内容</p>{{ end }}
+</section>
+{{ if .Blocks.home_bottom }}
+<section class="container page-section block-section">
+  {{ range .Blocks.home_bottom }}
+  <div class="cms-block">
+    {{ if .Image }}<img class="cms-block__image" src="{{ .Image }}" alt="{{ .Title }}">{{ end }}
+    {{ if .Title }}<h3>{{ .Title }}</h3>{{ end }}
+    <div class="cms-block__content">{{ .ContentSafe }}</div>
+  </div>
+  {{ end }}
+</section>
+{{ end }}

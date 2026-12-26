@@ -1,0 +1,984 @@
+/*
+ * 登录页与布局补充样式：仅补齐 FastAdmin 原 CSS 未由静态原类完整覆盖的部分。
+ * 颜色优先引用 tokens.css 的 --fa-* 令牌，不重写 Bootstrap/AdminLTE 既有类。
+ */
+
+/* ---------- 登录页（复刻 FastAdmin index/login.html 样式） ---------- */
+.modra-login {
+  min-height: 100vh;
+  padding-top: 1px;
+  color: #999;
+  background-color: #f1f4fd;
+  background-size: cover;
+}
+
+.modra-login .login-screen {
+  max-width: 430px;
+  padding: 0;
+  margin: 100px auto 0;
+}
+
+.modra-login .well {
+  margin-bottom: 20px;
+  padding: 0;
+  background: #fff;
+  border: none;
+  border-radius: 3px;
+  box-shadow: 0 0 30px rgba(0, 0, 0, 0.1);
+}
+
+.modra-login .login-head {
+  background: #899fe1;
+  border-radius: 3px 3px 0 0;
+}
+
+.modra-login .login-head img {
+  display: block;
+  width: 100%;
+}
+
+.modra-login .login-form {
+  position: relative;
+  z-index: 99;
+  padding: 40px 30px;
+}
+
+.modra-login .profile-img-card {
+  display: block;
+  width: 100px;
+  height: 100px;
+  margin: -93px auto 30px;
+  background: #fff;
+  border: 5px solid #fff;
+  border-radius: 50%;
+}
+
+.modra-login .profile-name-card {
+  text-align: center;
+}
+
+.modra-login #login-form {
+  margin-top: 20px;
+}
+
+.modra-login #login-form .input-group {
+  width: 100%;
+  margin-bottom: 15px;
+}
+
+.modra-login #login-form .form-control {
+  height: 33px;
+  font-size: 13px;
+  border-color: #d2d6de;
+  box-shadow: none;
+}
+
+.modra-login .input-group-addon {
+  width: 40px;
+  padding: 6px 0;
+  color: #555;
+  text-align: center;
+  background-color: #eee;
+  border-color: #d2d6de;
+}
+
+.modra-login .modra-login__captcha-addon {
+  width: auto;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.modra-login__captcha-img {
+  display: block;
+  width: 100px;
+  height: 30px;
+  cursor: pointer;
+  border: 1px solid #d2d6de;
+  border-radius: 3px;
+  background: #f6f8fc;
+}
+
+.modra-login .form-group.checkbox {
+  margin-top: 0;
+  margin-bottom: 15px;
+}
+
+.modra-login .form-group.checkbox label {
+  padding-left: 20px;
+  color: #777;
+  font-size: 13px;
+  font-weight: normal;
+}
+
+.modra-login .modra-login__submit {
+  height: 46px;
+  font-size: 18px;
+  background: #708eea;
+  border-color: #708eea;
+}
+
+.modra-login .modra-login__submit:hover,
+.modra-login .modra-login__submit:focus {
+  background: #5f7fe5;
+  border-color: #5f7fe5;
+}
+
+.modra-login #errtips {
+  margin-bottom: 15px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.modra-login #errtips.hide {
+  display: none;
+}
+
+/* ---------- 后台布局补充 ---------- */
+.modra-admin .content {
+  padding: 15px;
+}
+
+/* 对齐 FastAdmin 主框架：body.fixed 下由内容区独立滚动，顶栏和侧栏固定在视口。 */
+body.fixed {
+  height: 100%;
+  overflow: hidden;
+}
+
+body .wrapper.modra-admin {
+  height: 100vh;
+  min-height: 0;
+  background-color: var(--fa-body-bg);
+}
+
+body.fixed .modra-admin .main-header {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1030;
+}
+
+body.fixed .modra-admin .main-sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.fixed .modra-admin .content-wrapper {
+  height: 100vh;
+  padding-top: 50px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.fixed.multiplenav.multipletab .modra-admin .content-wrapper {
+  padding-top: 94px;
+}
+
+body.fixed .modra-admin .main-sidebar > .sidebar {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  /* 对齐 FastAdmin：侧栏由 slimScroll 自绘滚动条，不显示浏览器原生滚动条。 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+body.fixed .modra-admin .main-sidebar > .sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 修复：.sidebar-toggle 继承 body 行高导致头部比 50px 高 4px，与侧栏 padding-top:50px 错位。 */
+.modra-admin .main-header .navbar .sidebar-toggle {
+  height: 50px;
+  padding: 14px 15px;
+  line-height: 22px;
+}
+
+.modra-admin .content-wrapper {
+  background: var(--fa-body-bg);
+}
+
+.modra-admin .main-header .navbar .sidebar-toggle {
+  color: #fff;
+}
+
+.modra-header-right {
+  float: right;
+  margin-right: 0;
+}
+
+.modra-header-right .user-menu .user-image {
+  width: 25px;
+  height: 25px;
+  margin-top: 0;
+  margin-right: 6px;
+}
+
+/* 头像行内容高度会撑高锚点到 53px，这里统一为 50px 并垂直居中。 */
+.modra-admin .main-header .modra-header-right > ul.nav > li > a {
+  height: 50px;
+}
+
+.modra-admin .main-header .modra-header-right .user-menu > .dropdown-toggle {
+  display: flex;
+  align-items: center;
+  height: 50px;
+}
+
+.modra-header-right .user-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 10px;
+  background: #f9f9f9;
+}
+
+.modra-header-right .user-footer .btn {
+  flex: 1 1 0;
+  float: none !important;
+  padding: 6px 8px;
+}
+
+.modra-header-right .user-footer .btn-primary {
+  color: #fff;
+  background-color: #444c69;
+  border-color: #444c69;
+}
+
+.modra-header-right .user-footer .btn-danger {
+  color: #fff;
+  background-color: #f75444;
+  border-color: #f75444;
+}
+
+/* 顶部清除缓存下拉 */
+.modra-header-right .wipe-menu > a {
+  white-space: nowrap;
+}
+
+.modra-header-right .wipe-menu .dropdown-menu {
+  min-width: 160px;
+  right: 0;
+  left: auto;
+}
+
+.modra-header-right .wipe-menu .dropdown-menu > li > a {
+  padding: 6px 16px;
+  color: #333;
+  font-size: 13px;
+}
+
+.modra-header-right .wipe-menu .dropdown-menu > li > a:hover {
+  background: #f5f5f5;
+}
+
+/* 顶部多标签：保持单行（超出横向滚动），避免标签过多时撑高头部。 */
+.main-header .modra-addtabs {
+  display: block;
+  float: left;
+  height: 50px;
+  max-width: calc(100% - 400px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.main-header .modra-addtabs::-webkit-scrollbar {
+  display: none;
+}
+
+.main-header .nav-addtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  height: 50px;
+  margin: 0;
+  padding: 0;
+  border-bottom: none;
+  white-space: nowrap;
+}
+
+.main-header .nav-addtabs > li {
+  position: relative;
+  flex: 0 0 auto;
+  float: none;
+  height: 50px;
+  margin: 0;
+}
+
+.main-header .nav-addtabs > li > a {
+  display: block;
+  height: 50px;
+  padding: 15px 28px 15px 15px;
+  color: var(--fa-tab-color);
+  font-size: 13px;
+  line-height: 20px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.main-header .nav-addtabs > li.active > a,
+.main-header .nav-addtabs > li > a:hover {
+  color: var(--fa-tab-active-color);
+  background: var(--fa-tab-active-bg);
+}
+
+.modra-addtabs__close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  color: #c2c9cd;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.modra-addtabs__close:hover {
+  color: #e74c3c;
+}
+
+/* 多级导航：顶栏一级菜单（替代页签位置） */
+.main-header .modra-topnav {
+  float: left;
+  height: 50px;
+  max-width: calc(100% - 400px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.main-header .modra-topnav::-webkit-scrollbar {
+  display: none;
+}
+
+.main-header .modra-topnav__list {
+  display: flex;
+  flex-wrap: nowrap;
+  height: 50px;
+  margin: 0;
+  padding: 0;
+  border-bottom: none;
+  white-space: nowrap;
+}
+
+.main-header .modra-topnav__list > li {
+  float: none;
+  flex: 0 0 auto;
+  height: 50px;
+  margin: 0;
+}
+
+.main-header .modra-topnav__list > li > a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 50px;
+  padding: 0 15px;
+  color: var(--fa-tab-color);
+  font-size: 13px;
+  line-height: 20px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.main-header .modra-topnav__list > li.active > a,
+.main-header .modra-topnav__list > li > a:hover,
+.main-header .modra-topnav__list > li > a:focus {
+  color: var(--fa-tab-active-color);
+  background: var(--fa-tab-active-bg);
+}
+
+/* 多级导航 + 多标签：页签移到头部下方第二导航条（复刻 FastAdmin #secondnav 样式） */
+body.multiplenav.multipletab .modra-admin .main-sidebar {
+  padding-top: 94px;
+}
+
+#secondnav.modra-secondnav {
+  position: fixed;
+  display: block;
+  top: 50px;
+  right: 0;
+  left: 230px;
+  z-index: 1020;
+  width: auto;
+}
+
+body.sidebar-collapse #secondnav.modra-secondnav {
+  left: 50px;
+}
+
+body.control-sidebar-open #secondnav.modra-secondnav {
+  right: 230px;
+}
+
+#secondnav.modra-secondnav .modra-addtabs {
+  height: 34px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+#secondnav.modra-secondnav .modra-addtabs::-webkit-scrollbar {
+  display: none;
+}
+
+#secondnav.modra-secondnav .nav-addtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+#secondnav.modra-secondnav .nav-addtabs > li {
+  position: relative;
+  float: none;
+  flex: 0 0 auto;
+  height: 30px;
+  margin: 2px 5px 2px 0;
+  padding: 0 24px 0 12px;
+  line-height: 30px;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 3px;
+}
+
+#secondnav.modra-secondnav .nav-addtabs > li > a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0;
+  overflow: hidden;
+  color: #495060;
+  font-size: 13px;
+  line-height: 28px;
+  background: none;
+  border: none;
+}
+
+#secondnav.modra-secondnav .nav-addtabs > li.active {
+  background-color: #f7f7f7;
+  border-color: #bdbebd;
+}
+
+#secondnav.modra-secondnav .nav-addtabs > li:hover {
+  border-color: #bdbebd;
+}
+
+#secondnav.modra-secondnav .modra-addtabs__close {
+  top: 50%;
+  right: 6px;
+  margin-top: -6px;
+  color: #bbb;
+  font-size: 12px;
+}
+
+#secondnav.modra-secondnav .modra-addtabs__close:hover {
+  color: #e74c3c;
+}
+
+/* 移动端多级导航：顶栏一级菜单隐藏，改为侧栏顶部的一级菜单按钮 */
+.modra-mobilenav {
+  display: none;
+}
+
+.modra-tab-context {
+  position: fixed;
+  z-index: 2000;
+  min-width: 120px;
+  margin: 0;
+  padding: 5px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: var(--fa-radius);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.modra-tab-context > li > a {
+  display: block;
+  padding: 6px 16px;
+  color: #333;
+  font-size: 13px;
+}
+
+.modra-tab-context > li > a:hover {
+  background: #f5f5f5;
+}
+
+.modra-tab-context > li.disabled > a {
+  color: #bbb;
+  cursor: not-allowed;
+}
+
+/* 侧栏搜索 */
+.sidebar-form .modra-menu-search {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  z-index: 100;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: var(--fa-radius);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.sidebar-form .modra-menu-search > li > a {
+  display: block;
+  padding: 6px 12px;
+  color: #333;
+  font-size: 13px;
+}
+
+.sidebar-form .modra-menu-search > li > a:hover {
+  background: #f5f5f5;
+}
+
+.sidebar-form .modra-menu-search > li.text-muted {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+/* 折叠态 Logo 迷你文字：保持单行居中，避免 4 个中文在 50px 内换行撑高头部。 */
+body.sidebar-mini.sidebar-collapse .modra-admin .main-header .logo {
+  padding: 0;
+}
+
+body.sidebar-mini.sidebar-collapse .modra-admin .main-header .logo > .logo-mini {
+  display: block;
+  width: 50px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 50px;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 右侧控制栏：AdminLTE 已有 padding-top:50px，内部再留 18px 即可；关闭按钮放到头部下方可见。 */
+.control-sidebar .modra-control {
+  padding: 18px 15px 20px;
+}
+
+.control-sidebar .modra-control__title {
+  margin: 0 0 12px;
+  padding-bottom: 8px;
+  color: #fff;
+  font-size: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.control-sidebar .modra-control .checkbox {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
+.control-sidebar .modra-control .checkbox label {
+  color: #c6d0d6;
+  font-size: 13px;
+}
+
+.control-sidebar .modra-control__close {
+  position: absolute;
+  top: 62px;
+  right: 15px;
+  padding: 0;
+  color: #fff;
+  font-size: 16px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.modra-skins {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.modra-skin {
+  display: block;
+  padding: 3px;
+  text-align: center;
+  text-decoration: none;
+  border: 2px solid transparent;
+  border-radius: var(--fa-radius);
+}
+
+.modra-skin.active {
+  border-color: #fff;
+}
+
+.modra-skin__swatch {
+  display: block;
+  height: 22px;
+  border-radius: 2px;
+}
+
+.modra-skin__label {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #c6d0d6;
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 移动端侧栏遮罩 */
+.modra-sidebar-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 768px) {
+  .modra-sidebar-mask {
+    display: none;
+  }
+}
+
+/* 错误页 */
+.modra-error {
+  max-width: 520px;
+  margin: 80px auto;
+  padding: 30px;
+  text-align: center;
+  background: #fff;
+  border-radius: var(--fa-radius);
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.06);
+}
+
+.modra-error__code {
+  color: #ccc;
+  font-size: 86px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.modra-error h2 {
+  margin: 15px 0 10px;
+  color: #333;
+  font-size: 20px;
+}
+
+@media (max-width: 767px) {
+  .modra-login .login-screen {
+    margin-top: 60px;
+    padding: 0 20px;
+  }
+
+  .main-header .modra-addtabs {
+    display: none;
+  }
+
+  .main-header .modra-topnav {
+    display: none;
+  }
+
+  #secondnav.modra-secondnav {
+    right: 0;
+    left: 0;
+  }
+
+  .modra-mobilenav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px 2px;
+  }
+
+  .modra-mobilenav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 12px;
+    line-height: 18px;
+    text-decoration: none;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 3px;
+  }
+
+  .modra-mobilenav a.active {
+    color: #fff;
+    background: var(--fa-primary);
+  }
+}
+
+/* ---------- P4 仪表盘 ---------- */
+.modra-stat-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  margin-bottom: 15px;
+  background: #fff;
+  border-radius: var(--fa-radius);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.06);
+}
+
+.modra-stat-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  color: #fff;
+  font-size: 24px;
+  border-radius: 50%;
+}
+
+.modra-stat-card__value {
+  color: #333;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.modra-stat-card__title {
+  color: #777;
+  font-size: 13px;
+}
+
+/* 修复：AdminLTE 原始样式对 .treeview-menu 设 display:none，Vue v-show 去掉内联样式后仍被样式表隐藏。
+   展开时（v-show 为真且 li 带有 menu-open/treeview-open 类）显式恢复为 block。 */
+.sidebar-menu .treeview.menu-open > .treeview-menu,
+.sidebar-menu .treeview.treeview-open > .treeview-menu {
+  display: block;
+}
+
+/* ---------- 仪表盘（复刻 FastAdmin dashboard/index.html 内联样式） ---------- */
+.modra-dashboard .sm-st {
+  padding: 20px;
+  margin-bottom: 20px;
+  background: #fff;
+  border-radius: 3px;
+}
+
+.modra-dashboard .sm-st::after {
+  display: table;
+  clear: both;
+  content: '';
+}
+
+.modra-dashboard .sm-st-icon {
+  display: inline-block;
+  float: left;
+  width: 60px;
+  height: 60px;
+  margin-right: 10px;
+  color: #fff;
+  font-size: 30px;
+  line-height: 60px;
+  text-align: center;
+  background: #eee;
+  border-radius: 5px;
+}
+
+.modra-dashboard .sm-st-info {
+  padding-top: 2px;
+}
+
+.modra-dashboard .sm-st-info span {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.modra-dashboard .st-red {
+  background-color: #f05050 !important;
+}
+
+.modra-dashboard .st-violet {
+  background-color: #7266ba !important;
+}
+
+.modra-dashboard .st-blue {
+  background-color: #23b7e5 !important;
+}
+
+.modra-dashboard .st-green {
+  background-color: #27c24c !important;
+}
+
+.modra-dashboard .card {
+  margin-bottom: 20px;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
+}
+
+.modra-dashboard .card-block {
+  padding: 20px;
+}
+
+.modra-dashboard .stats .stat-icon {
+  display: inline-block;
+  float: left;
+  width: 50px;
+  color: #28bb9c;
+  font-size: 26px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.modra-dashboard .stat {
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modra-dashboard .stat .value {
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 24px;
+  text-overflow: ellipsis;
+}
+
+.modra-dashboard .stat .name {
+  margin: 5px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modra-dashboard .stat-col {
+  margin: 0 0 10px;
+}
+
+.modra-dashboard .stat-col .progress {
+  height: 2px;
+  margin-bottom: 10px;
+  box-shadow: none;
+}
+
+.modra-dashboard .stat-col .progress-bar {
+  height: 2px;
+  line-height: 2px;
+}
+
+.modra-dashboard #statistics .panel {
+  min-height: 150px;
+}
+
+.modra-dashboard #statistics .panel-title,
+.modra-dashboard #statistics .ibox-title {
+  color: #fff;
+}
+
+.modra-dashboard #statistics .panel-title h5,
+.modra-dashboard #statistics .ibox-title h5 {
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+.modra-dashboard #statistics .no-margins {
+  margin: 0 0 6px;
+  font-size: 22px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.modra-dashboard #statistics .font-bold {
+  font-weight: 700;
+}
+
+.modra-dashboard #statistics .font-bold small {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.modra-dashboard #statistics .ibox-content {
+  margin-top: 30px;
+}
+
+.modra-dashboard .modra-dashboard__chart {
+  width: 100%;
+  height: 300px;
+}
+
+.modra-dashboard .nav-tabs-custom {
+  margin-bottom: 0;
+}
+
+/* ---------- 个人资料（复刻 FastAdmin general/profile/index.html） ---------- */
+.modra-profile-avatar {
+  position: relative;
+  width: 100px;
+  margin: 0 auto;
+  cursor: pointer;
+}
+
+.modra-profile-avatar img {
+  display: block;
+  width: 100px;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.modra-profile-avatar .profile-avatar-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  width: 100px;
+  height: 100px;
+  color: #fff;
+  line-height: 100px;
+  text-align: center;
+  background: #444;
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+.modra-profile-avatar:hover .profile-avatar-text {
+  display: block;
+}
+
+.modra-profile-avatar input[type="file"] {
+  display: none;
+}
+
+.modra-profile-username {
+  margin: 15px 0;
+  color: #333;
+  font-size: 24px;
+  font-weight: 400;
+  text-align: center;
+}
+
+.modra-profile-box .box-body .form-group {
+  margin-bottom: 15px;
+}
+
+.modra-profile-box .box-body .control-label {
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+
+.modra-profile-box .btn + .btn {
+  margin-left: 4px;
+}

@@ -1,0 +1,19 @@
+{layout name="cms/layout" /}
+<div class="container page-section">
+  <h1>站内搜索</h1>
+  <form class="search-page-form" action="/search.html" method="get" role="search">
+    <input type="text" name="q" value="{{ .Keyword }}" placeholder="请输入关键词" aria-label="关键词">
+    <button type="submit">搜索</button>
+  </form>
+  {{ if .Keyword }}
+  <div class="section-head">
+    <span class="muted">关键词「{{ .Keyword }}」共找到 {{ .Total }} 条内容</span>
+  </div>
+  {{ if .Archives }}
+  {include file="cms/partials/cards" /}
+  {include file="cms/partials/pagination" /}
+  {{ else }}
+  <p class="empty">没有找到相关内容</p>
+  {{ end }}
+  {{ end }}
+</div>
