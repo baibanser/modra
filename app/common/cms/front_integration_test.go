@@ -22,8 +22,12 @@ func TestFrontService(t *testing.T) {
 		t.Fatalf("LoadChannelScope: %v", err)
 	}
 	// 模型 1 为种子默认模型，添加一个模型字段用于详情字段展示。
-	if _, err := svc.AddField(ctx, cms.FieldSaveInput{Source: cms.SourceModel, SourceID: 1, Name: "hits", Type: cms.FieldTypeNumber, Title: "点击数", Status: "normal"}); err != nil {
+	if _, err := svc.AddField(ctx, cms.FieldSaveInput{Source: cms.SourceModel, SourceID: 1, Name: "hits", Type: cms.FieldTypeNumber, Title: "点击数", Status: "normal", IsPublic: 1}); err != nil {
 		t.Fatalf("AddField: %v", err)
+	}
+	// 默认 ispublic=0 的字段不得出现在公开详情中。
+	if _, err := svc.AddField(ctx, cms.FieldSaveInput{Source: cms.SourceModel, SourceID: 1, Name: "internal_note", Type: cms.FieldTypeString, Title: "内部备注", Status: "normal"}); err != nil {
+		t.Fatalf("AddField internal: %v", err)
 	}
 	chVis, err := svc.SaveChannel(ctx, sc, cms.ChannelSaveInput{Type: cms.ChannelTypeList, ModelID: 1, Name: "公开栏目", Diyname: "vis", Status: "normal", IsNav: 1})
 	if err != nil {
@@ -50,7 +54,7 @@ func TestFrontService(t *testing.T) {
 	rawContent := `<p>正文</p><script>alert(1)</script><img src="/uploads/a.png" onerror="x()">`
 	a1, err := svc.SaveArchive(ctx, actor, sc, cms.ArchiveSaveInput{
 		ChannelID: chVis, Title: "公开文章一", Status: "normal", Tags: "t1,t2", Content: rawContent,
-		Fields: map[string]any{"hits": "5"},
+		Fields: map[string]any{"hits": "5", "internal_note": "secret"},
 	})
 	if err != nil {
 		t.Fatalf("SaveArchive a1: %v", err)
@@ -165,6 +169,14 @@ func TestFrontService(t *testing.T) {
 	}
 	if detail.Fields["hits"] == nil || fmt.Sprint(detail.Fields["hits"]) != "5" {
 		t.Fatalf("动态字段缺失: %#v", detail.Fields)
+	}
+	if _, leaked := detail.Fields["internal_note"]; leaked {
+		t.Fatalf("未标记公开的字段不应暴露: %#v", detail.Fields)
+	}
+	for _, f := range detail.DisplayFields {
+		if f.Name == "internal_note" {
+			t.Fatalf("未标记公开的字段不应出现在展示字段: %#v", detail.DisplayFields)
+		}
 	}
 	foundHits := false
 	for _, f := range detail.DisplayFields {

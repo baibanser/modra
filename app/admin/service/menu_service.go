@@ -308,15 +308,20 @@ var noNeedLogin = map[string]bool{
 }
 
 // 登录即可、无需权限节点的动作（严格对齐规划 §5.3.2）。
+// 通用辅助接口使用显式白名单，不再用 ajax/* 前缀无差别放行。
 var noNeedRight = map[string]bool{
 	"index/index":                         true,
 	"index/logout":                        true,
 	"index/refreshmenu":                   true,
-	"auth/group/roletree":                 true,
-	"general/attachment/classify":         true,
 	"general/config/check":                true,
 	"general/config/rulelist":             true,
 	"category/selectpage":                 true,
+	"ajax/upload":                         true,
+	"ajax/category":                       true,
+	"ajax/area":                           true,
+	"ajax/icon":                           true,
+	"ajax/iconlist":                       true,
+	"ajax/weigh":                          true, // 控制器内部按表校验 auth/rule/edit 或 category/edit
 	"cms/archives/suggestion":             true,
 	"cms/archives/get_channel_model_info": true,
 	"cms/channel/selectpage":              true,
@@ -367,14 +372,7 @@ func IsNoNeedLogin(path string) bool {
 
 func isNoNeedRight(path string) bool {
 	path = strings.ToLower(strings.Trim(path, "/"))
-	if noNeedRight[path] {
-		return true
-	}
-	// ajax/* 通配
-	if strings.HasPrefix(path, "ajax/") {
-		return true
-	}
-	return false
+	return noNeedRight[path]
 }
 
 // Authorize 按 FastAdmin Auth::check 语义判定路径访问权限。
@@ -402,6 +400,19 @@ func (s *MenuService) Authorize(a *Access, path string) (bool, string) {
 	}
 	if isNoNeedRight(path) {
 		return true, ""
+	}
+	// 附件分类调整与角色组授权树不再登录即放行，复用对应编辑节点。
+	if path == "general/attachment/classify" {
+		if a != nil && (a.Super || a.HasNode("general/attachment/edit")) {
+			return true, ""
+		}
+		return false, "你没有权限访问"
+	}
+	if path == "auth/group/roletree" {
+		if a != nil && (a.Super || a.HasNode("auth/group/edit")) {
+			return true, ""
+		}
+		return false, "你没有权限访问"
 	}
 	// CMS 辅助动作与内容批量动作复用已有查看/编辑权限节点。
 	if node, ok := cmsNodeAliases[path]; ok {
@@ -440,104 +451,6 @@ func (s *MenuService) Authorize(a *Access, path string) (bool, string) {
 type RoleTreeResult struct {
 	Tree    []MenuItem `json:"tree"`
 	Checked []int64    `json:"checked"`
-}
-
-// RoleTree 计算角色组编辑时的可选权限树与已选集合：
-// 可选范围 = 父组规则集合（父组为 * 或 pid=0 时为全部规则）；已选 = 当前组规则 ∩ 可选范围。
-func (s *MenuService) RoleTree(ctx context.Context, groupID, pid int64) (*RoleTreeResult, error) {
-	rules, err := s.NormalRules(ctx)
-	if err != nil {
-		return nil, err
-	}
-	normalIDs := make(map[int64]struct{}, len(rules))
-	for _, r := range rules {
-		normalIDs[r.ID] = struct{}{}
-	}
-	scope := make(map[int64]struct{}, len(rules))
-	if pid == 0 {
-		for id := range normalIDs {
-			scope[id] = struct{}{}
-		}
-	} else {
-		rulesStr, err := s.groupRules(ctx, pid)
-		if err != nil {
-			return nil, err
-		}
-		if rulesStr == "" && pid != 0 {
-			// 父组不存在
-			return nil, errs.NewError("not_found", "父级角色组不存在")
-		}
-		if strings.TrimSpace(rulesStr) == "*" {
-			for id := range normalIDs {
-				scope[id] = struct{}{}
-			}
-		} else {
-			for _, id := range parseRuleIDs(rulesStr) {
-				if _, ok := normalIDs[id]; ok {
-					scope[id] = struct{}{}
-				}
-			}
-		}
-	}
-
-	checked := make([]int64, 0)
-	if groupID > 0 {
-		rulesStr, err := s.groupRules(ctx, groupID)
-		if err != nil {
-			return nil, err
-		}
-		if strings.TrimSpace(rulesStr) == "*" {
-			for id := range scope {
-				checked = append(checked, id)
-			}
-		} else {
-			for _, id := range parseRuleIDs(rulesStr) {
-				if _, ok := scope[id]; ok {
-					checked = append(checked, id)
-				}
-			}
-		}
-		sort.Slice(checked, func(i, j int) bool { return checked[i] < checked[j] })
-	}
-
-	// 只保留 scope 内规则并构树。
-	children := make(map[int64][]model.AuthRule)
-	for _, r := range rules {
-		if _, ok := scope[r.ID]; !ok {
-			continue
-		}
-		children[r.PID] = append(children[r.PID], r)
-	}
-	var build func(pid int64) []MenuItem
-	build = func(pid int64) []MenuItem {
-		out := make([]MenuItem, 0)
-		for _, r := range children[pid] {
-			item := MenuItem{ID: r.ID, PID: r.PID, Name: r.Name, Title: i18n.T(r.Title), Icon: r.Icon, URL: r.URL,
-				MenuType: r.MenuType, Extend: r.Extend, Py: r.Py, Pinyin: r.Pinyin, Children: build(r.ID)}
-			if item.Children == nil {
-				item.Children = []MenuItem{}
-			}
-			out = append(out, item)
-		}
-		return out
-	}
-	return &RoleTreeResult{Tree: build(0), Checked: checked}, nil
-}
-
-func (s *MenuService) groupRules(ctx context.Context, groupID int64) (string, error) {
-	rows, err := s.db.Query(ctx, `SELECT COALESCE("rules",'') FROM "auth_group" WHERE "id"=$1 LIMIT 1`, groupID)
-	if err != nil {
-		return "", dberr.Wrap(err, "查询角色组规则失败")
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		return "", rows.Err()
-	}
-	var rules string
-	if err := rows.Scan(&rules); err != nil {
-		return "", dberr.Wrap(err, "读取角色组规则失败")
-	}
-	return rules, rows.Err()
 }
 
 func parseRuleIDs(s string) []int64 {

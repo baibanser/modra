@@ -2,6 +2,7 @@ package cms
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -51,4 +52,24 @@ func TestSanitizeHTML(t *testing.T) {
 	if !strings.Contains(got, `/uploads/a.png`) {
 		t.Fatalf("应保留站内图片: %s", got)
 	}
+}
+
+// TestSanitizeHTMLConcurrent 验证并发调用无数据竞争（配合 go test -race）。
+func TestSanitizeHTMLConcurrent(t *testing.T) {
+	const workers = 32
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				out := SanitizeHTML(`<p onclick="x()">hi<script>alert(1)</script><a href="javascript:evil()">a</a></p>`)
+				if strings.Contains(strings.ToLower(out), "<script") || strings.Contains(strings.ToLower(out), "javascript:") {
+					t.Errorf("并发清洗输出含危险内容: %s", out)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }

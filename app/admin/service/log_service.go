@@ -167,8 +167,39 @@ func (s *LogService) writeBatch(batch []logItem) {
 }
 
 var sensitiveKeys = map[string]bool{
-	"password": true, "passwd": true, "oldpassword": true, "newpassword": true, "password_confirm": true,
-	"token": true, "safecode": true, "captcha": true, "_csrf": true, "__token__": true, "secret": true,
+	"password": true, "passwd": true, "oldpassword": true, "newpassword": true, "passwordconfirm": true,
+	"token": true, "accesstoken": true, "refreshtoken": true, "idtoken": true, "authtoken": true,
+	"safecode": true, "captcha": true, "csrf": true, "secret": true, "clientsecret": true,
+	"apikey": true, "apisecret": true,
+}
+
+const (
+	// logFieldMaxRunes 是单个日志参数值的最大字符数；logContentMaxBytes 是整条日志正文上限。
+	logFieldMaxRunes   = 500
+	logContentMaxBytes = 8 * 1024
+)
+
+// normalizeKey 归一化参数键（小写并去除下划线/连字符/空白），
+// 使 old_password、new-password、access_token 等命名变体都能稳定命中脱敏规则。
+func normalizeKey(k string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '_', '-', ' ', '\t', '\n', '\r':
+			return -1
+		}
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}, k)
+}
+
+func isSensitiveKey(k string) bool {
+	n := normalizeKey(k)
+	if sensitiveKeys[n] {
+		return true
+	}
+	return strings.HasSuffix(n, "password") || strings.HasSuffix(n, "token") || strings.HasSuffix(n, "secret")
 }
 
 // MaskParams 对写请求参数脱敏（password/token/safecode/captcha/_csrf 等替换为 ***），递归处理嵌套结构。
@@ -177,7 +208,7 @@ func MaskParams(v any) any {
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, val := range x {
-			if sensitiveKeys[strings.ToLower(k)] {
+			if isSensitiveKey(k) {
 				out[k] = "***"
 				continue
 			}
@@ -195,15 +226,45 @@ func MaskParams(v any) any {
 	}
 }
 
-// BuildLogContent 生成 admin_log.content JSON。
+// sanitizeLogValue 截断过长的日志参数值，避免富文本正文等大字段撑大 admin_log 表。
+func sanitizeLogValue(v any) any {
+	switch x := v.(type) {
+	case string:
+		return truncate(x, logFieldMaxRunes)
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			out[k] = sanitizeLogValue(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, val := range x {
+			out[i] = sanitizeLogValue(val)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// BuildLogContent 生成 admin_log.content JSON（脱敏 + 单值/整体截断，保证为合法 JSON）。
 func BuildLogContent(params map[string]any, result, msg string) string {
 	raw, err := json.Marshal(map[string]any{
-		"params": MaskParams(params),
-		"result": result,
-		"msg":    msg,
+		"params": sanitizeLogValue(MaskParams(params)),
+		"result": truncate(result, 100),
+		"msg":    truncate(msg, logFieldMaxRunes),
 	})
 	if err != nil {
 		return `{"params":{},"result":"未知","msg":""}`
+	}
+	if len(raw) > logContentMaxBytes {
+		raw, _ = json.Marshal(map[string]any{
+			"params":    map[string]any{"_truncated": true},
+			"result":    truncate(result, 100),
+			"msg":       truncate(msg, logFieldMaxRunes),
+			"truncated": true,
+		})
 	}
 	return string(raw)
 }

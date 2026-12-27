@@ -15,24 +15,24 @@
     "screenshots": "playwright test --project=screenshots"
   },
   "dependencies": {
+    "@e965/xlsx": "^0.20.3",
     "@wangeditor/editor": "^5.1.23",
     "@wangeditor/editor-for-vue": "^5.1.12",
     "axios": "^1.7.9",
     "dompurify": "^3.5.2",
-    "echarts": "^5.6.0",
+    "echarts": "^6.1.0",
     "pinia": "^2.3.0",
     "vue": "^3.5.13",
-    "vue-router": "^4.5.0",
-    "xlsx": "^0.18.5"
+    "vue-router": "^4.5.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@vitejs/plugin-vue": "^5.2.1",
-    "@vue/test-utils": "^2.4.6",
-    "jsdom": "^26.0.0",
+    "@vue/test-utils": "^2.6.0",
+    "jsdom": "^31.3.0",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
-    "vitest": "^3.0.5",
-    "vue-tsc": "^2.2.0"
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.5"
   }
 }

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +35,35 @@ var (
 	userMoneyRe  = regexp.MustCompile(`^-?\d+(\.\d{1,2})?$`)
 	userDateRe   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
+
+const (
+	// users.money / user_money_log.money 为 NUMERIC(10,2)：最大 99999999.99。
+	maxUserMoney = "99999999.99"
+	// users.score / user_score_log.* 为 INTEGER（int4）；loginfailure 为 SMALLINT（int2）。
+	maxInt32Value  = int64(2147483647)
+	minInt32Value  = int64(-2147483648)
+	maxSmallIntVal = int64(32767)
+	minSmallIntVal = int64(-32768)
+)
+
+func parseMaxUserMoney() decimal.Decimal {
+	d, _ := decimal.NewFromString(maxUserMoney)
+	return d
+}
+
+func checkUserMoneyBounds(d decimal.Decimal) error {
+	if d.GreaterThan(parseMaxUserMoney()) {
+		return userInvalid("余额不能超过 " + maxUserMoney)
+	}
+	return nil
+}
+
+func checkUserScoreBounds(score int64) error {
+	if score > maxInt32Value || score < minInt32Value {
+		return userInvalid("积分超出允许范围")
+	}
+	return nil
+}
 
 func userInvalid(msg string) error { return errs.NewError("user.invalid", msg) }
 
@@ -357,11 +385,21 @@ func (s *UserService) EditSave(ctx context.Context, id int64, in UserEditInput) 
 		in.MaxSuccessions < 0 || in.LogFailure < 0 {
 		return userInvalid("数值字段不能为负数或非法")
 	}
+	if err := checkUserScoreBounds(int64(in.Score)); err != nil {
+		return err
+	}
+	if int64(in.Level) > maxSmallIntVal || int64(in.LogFailure) > maxSmallIntVal ||
+		int64(in.Successions) > maxInt32Value || int64(in.MaxSuccessions) > maxInt32Value {
+		return userInvalid("数值字段超出允许范围")
+	}
 	if len(in.Avatar) > 255 || len([]rune(in.Bio)) > 100 || len(in.LoginIP) > 50 || len(in.JoinIP) > 50 {
 		return userInvalid("字段长度超出限制")
 	}
 	newMoney, err := parseMoneyStrict(in.Money, false)
 	if err != nil {
+		return err
+	}
+	if err := checkUserMoneyBounds(newMoney.Round(2)); err != nil {
 		return err
 	}
 	var birthdayVal *time.Time
@@ -577,9 +615,18 @@ func (s *UserService) Adjust(ctx context.Context, in AdjustInput) (*AdjustResult
 		if afterMoney.IsNegative() {
 			return userInvalid("调整后余额不能为负数")
 		}
+		if err := checkUserMoneyBounds(afterMoney); err != nil {
+			return err
+		}
+		if in.ScoreDelta > maxInt32Value || in.ScoreDelta < minInt32Value {
+			return userInvalid("积分调整值超出允许范围")
+		}
 		afterScore := beforeScore + in.ScoreDelta
 		if afterScore < 0 {
 			return userInvalid("调整后积分不能为负数")
+		}
+		if err := checkUserScoreBounds(afterScore); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE "users" SET "money"=$1,"score"=$2,"updatetime"=$3 WHERE "id"=$4`,
 			afterMoney.StringFixed(2), afterScore, now, in.UserID); err != nil {
@@ -702,9 +749,3 @@ func commonCount(ctx context.Context, db *database.DB, sql string, args ...any) 
 	}
 	return n, rows.Err()
 }
-
-var (
-	_ = sort.Ints
-	_ = commonCount
-	_ = commonAddArg
-)

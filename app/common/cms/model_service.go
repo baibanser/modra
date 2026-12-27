@@ -313,11 +313,11 @@ func (s *Service) DuplicateModel(ctx context.Context, sourceID int64, in ModelSa
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO "cms_fields" ("source","source_id","name","type","title","content","filterlist",
 				"defaultvalue","rule","msg","ok","tip","decimals","length","minimum","maximum","extend","setting","favisible","weigh",
-				"createtime","updatetime","isorder","iscontribute","isfilter","status")
-				VALUES ('model',$1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20,$20,$21,$22,$23,$24)`,
+				"createtime","updatetime","isorder","iscontribute","isfilter","ispublic","status")
+				VALUES ('model',$1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20,$20,$21,$22,$23,$24,$25)`,
 				newID, f.Name, f.Type, f.Title, f.Content, f.FilterList, f.DefaultValue, f.Rule, f.Msg, f.Ok, f.Tip,
 				f.Decimals, f.Length, f.Minimum, f.Maximum, f.Extend, f.Setting, f.FaVisible, f.Weigh, now,
-				f.IsOrder, f.IsContribute, f.IsFilter, f.Status); err != nil {
+				f.IsOrder, f.IsContribute, f.IsFilter, f.IsPublic, f.Status); err != nil {
 				return dberr.Wrap(err, "复制字段失败")
 			}
 		}

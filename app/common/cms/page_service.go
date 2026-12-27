@@ -210,6 +210,7 @@ func (s *Service) SavePage(ctx context.Context, actor Actor, in PageSaveInput) (
 			}
 			return 0, dberr.Wrap(err, "更新单页失败")
 		}
+		s.InvalidatePublicChannelCache(ctx)
 		return in.ID, nil
 	}
 	var id int64
@@ -234,6 +235,7 @@ func (s *Service) SavePage(ctx context.Context, actor Actor, in PageSaveInput) (
 	if err := rows.Err(); err != nil {
 		return 0, dberr.Wrap(err, "新增单页失败")
 	}
+	s.InvalidatePublicChannelCache(ctx)
 	return id, nil
 }
 
@@ -252,6 +254,7 @@ func (s *Service) SetPageDeleted(ctx context.Context, ids []int64, restore bool)
 	if err != nil {
 		return dberr.Wrap(err, "更新单页回收站状态失败")
 	}
+	s.InvalidatePublicChannelCache(ctx)
 	return nil
 }
 
@@ -278,6 +281,7 @@ func (s *Service) DestroyPages(ctx context.Context, ids []int64) error {
 	if _, err := s.DB.Exec(ctx, `DELETE FROM "cms_page" WHERE "id"=ANY($1::bigint[])`, ids); err != nil {
 		return dberr.Wrap(err, "删除单页失败")
 	}
+	s.InvalidatePublicChannelCache(ctx)
 	return nil
 }
 
@@ -316,6 +320,7 @@ func (s *Service) MultiUpdatePages(ctx context.Context, ids []int64, fields map[
 	if _, err := s.DB.Exec(ctx, `UPDATE "cms_page" SET `+strings.Join(sets, ",")+` WHERE "id"=ANY($1::bigint[])`, args...); err != nil {
 		return dberr.Wrap(err, "批量更新单页失败")
 	}
+	s.InvalidatePublicChannelCache(ctx)
 	return nil
 }
 

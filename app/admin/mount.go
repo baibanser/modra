@@ -13,13 +13,13 @@ import (
 	"github.com/baibanser/modra/app/admin/middleware"
 	"github.com/baibanser/modra/app/admin/service"
 	"github.com/baibanser/modra/app/admin/settings"
+	commonmw "github.com/baibanser/modra/app/common/middleware"
 	"github.com/baibanser/modra/app/common/password"
 	cservice "github.com/baibanser/modra/app/common/service"
 	"github.com/baibanser/modra/app/common/storage"
 	"github.com/baibanser/risego/v2"
 	"github.com/baibanser/risego/v2/cache"
 	"github.com/baibanser/risego/v2/database"
-	rmiddleware "github.com/baibanser/risego/v2/middleware"
 )
 
 // Deps 是后台模块装配依赖（由 bootstrap 显式注入，无全局容器）。
@@ -33,6 +33,7 @@ type Deps struct {
 	Storage *storage.Provider
 	// RegisterShutdown 注册停机前刷盘钩子（由 bootstrap 注入 app.OnShutdown）。
 	RegisterShutdown func(name string, fn func(context.Context) error)
+	RateLimitKey     commonmw.RateLimitKeyFactory
 }
 
 // Mount 装配后台模块：构造服务与中间件，挂载 /admin/api 分组内路由。
@@ -61,7 +62,7 @@ func Mount(g *risego.Group, deps Deps) {
 		service.LayoutFromConfig(deps.Config.Layout), service.UploadFromConfig(deps.Config.Upload),
 		deps.Config.CookieSecure(), deps.Config.Login.Captcha, deps.Config.AppDebug)
 
-	loginLimit := rmiddleware.LoginRateLimitDual(deps.Config.Login.RateAccount, deps.Config.Login.RateIP, time.Minute, func(c *risego.Context) string {
+	loginLimit := commonmw.LoginRateLimitDual(deps.RateLimitKey, deps.Config.Login.RateAccount, deps.Config.Login.RateIP, time.Minute, func(c *risego.Context) string {
 		return strings.ToLower(strings.TrimSpace(c.Post("username")))
 	})
 
@@ -114,6 +115,7 @@ func Mount(g *risego.Group, deps Deps) {
 
 	// P3 常规管理：上传/附件、配置中心、个人资料、分类与辅助接口
 	uploadSvc := service.NewUploadService(deps.DB, deps.Config.Upload, cfgSvc).WithStorage(deps.Storage)
+	uploadSvc.CleanupExpiredChunks()
 	attachmentSvc := service.NewAttachmentService(deps.DB).WithStorage(deps.Storage)
 	profileSvc := service.NewProfileService(deps.DB, pw)
 	categorySvc := service.NewCategoryService(deps.DB, cfgSvc)

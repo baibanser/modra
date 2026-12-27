@@ -26,9 +26,21 @@ type LogListResult struct {
 
 // List 分页查询管理员日志（默认 createtime DESC, id DESC）。
 func (s *LogService) List(ctx context.Context, p query.Params) (*LogListResult, error) {
-	sql, err := query.Build(p, logListFields, []string{"username", "title", "url", "ip"}, "createtime", "desc")
+	return s.list(ctx, p, nil)
+}
+
+// ListByAdmin 仅查询指定管理员的日志（固定 admin_id 条件，客户端 filter/op 无法覆盖归属）。
+func (s *LogService) ListByAdmin(ctx context.Context, adminID int64, p query.Params) (*LogListResult, error) {
+	if adminID <= 0 {
+		return nil, errs.NewError("invalid_argument", "参数错误")
+	}
+	return s.list(ctx, p, []query.FixedCond{{SQL: `"admin_id" = ?`, Args: []any{adminID}}})
+}
+
+func (s *LogService) list(ctx context.Context, p query.Params, fixed []query.FixedCond) (*LogListResult, error) {
+	sql, err := query.BuildWithFixed(p, logListFields, []string{"username", "title", "url", "ip"}, "createtime", "desc", fixed)
 	if err != nil {
-		return nil, errs.NewError("invalid_argument", "查询参数错误")
+		return nil, err
 	}
 	where := ""
 	if sql.Where != "" {

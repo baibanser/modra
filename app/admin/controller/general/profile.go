@@ -1,9 +1,6 @@
 package general
 
 import (
-	"encoding/json"
-	"strings"
-
 	"github.com/baibanser/modra/app/admin/service"
 	"github.com/baibanser/modra/app/common/query"
 	"github.com/baibanser/modra/app/common/response"
@@ -34,26 +31,13 @@ func (ctl *ProfileController) Index(c *risego.Context) error {
 		return response.Error(c, err)
 	}
 	q := query.Parse(c.Request())
-	filter := map[string]any{}
-	if strings.TrimSpace(q.FilterRaw) != "" {
-		_ = json.Unmarshal([]byte(q.FilterRaw), &filter)
-	}
-	filter["admin_id"] = id.Admin.ID
-	ops := map[string]string{}
-	if strings.TrimSpace(q.OpRaw) != "" {
-		_ = json.Unmarshal([]byte(q.OpRaw), &ops)
-	}
-	ops["admin_id"] = "="
-	fb, _ := json.Marshal(filter)
-	ob, _ := json.Marshal(ops)
-	q.FilterRaw = string(fb)
-	q.OpRaw = string(ob)
 	if q.Limit <= 0 {
 		q.Limit = 10
 	}
 	q.Sort = "createtime"
 	q.Order = "desc"
-	logs, lerr := ctl.logs.List(ctx, q)
+	// 归属条件由 BuildWithFixed 固定注入，避免客户端 filter/op 覆盖或非法 JSON 静默吞错。
+	logs, lerr := ctl.logs.ListByAdmin(ctx, id.Admin.ID, q)
 	if lerr != nil {
 		return response.Error(c, lerr)
 	}
@@ -71,11 +55,12 @@ func (ctl *ProfileController) Update(c *risego.Context) error {
 	}
 	var req struct {
 		Row struct {
-			Nickname string `json:"nickname"`
-			Email    string `json:"email"`
-			Mobile   string `json:"mobile"`
-			Avatar   string `json:"avatar"`
-			Password string `json:"password"`
+			Nickname    string `json:"nickname"`
+			Email       string `json:"email"`
+			Mobile      string `json:"mobile"`
+			Avatar      string `json:"avatar"`
+			Password    string `json:"password"`
+			OldPassword string `json:"oldpassword"`
 		} `json:"row"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -84,7 +69,8 @@ func (ctl *ProfileController) Update(c *risego.Context) error {
 	service.SetOperationTitle(c, "更新个人资料")
 	ctx := c.Request().Context()
 	changed, err := ctl.profiles.Update(ctx, id.Admin.ID, service.ProfileInput{
-		Nickname: req.Row.Nickname, Email: req.Row.Email, Mobile: req.Row.Mobile, Avatar: req.Row.Avatar, Password: req.Row.Password,
+		Nickname: req.Row.Nickname, Email: req.Row.Email, Mobile: req.Row.Mobile, Avatar: req.Row.Avatar,
+		Password: req.Row.Password, OldPassword: req.Row.OldPassword,
 	})
 	if err != nil {
 		return response.Error(c, err)

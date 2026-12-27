@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"log/slog"
 	"regexp"
 	"strconv"
@@ -429,8 +428,9 @@ func (s *UserService) Login(ctx context.Context, in LoginInput) (*AuthResult, er
 			lockUntil = u.LoginFailTime.Add(time.Duration(s.cfg.Login.LockHours) * time.Hour)
 		}
 		if now.Before(lockUntil) {
+			// 统一失败文案，不向探测者暴露账号存在或锁定状态。
 			_ = s.pw.Verify("", in.Password)
-			return nil, forbiddenErr(fmt.Sprintf("账号已锁定，请 %d 小时后再试", s.cfg.Login.LockHours))
+			return nil, loginFail("用户名或密码错误")
 		}
 	}
 	if !s.pw.Verify(u.Password, in.Password) {

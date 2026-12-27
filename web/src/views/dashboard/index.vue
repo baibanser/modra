@@ -38,7 +38,7 @@ const miniStats = computed(() => {
 
 async function renderChart() {
   if (!chartEl.value || !data.value) return
-  const echarts = await import('echarts')
+  const { echarts } = await import('@/utils/dashboardChart')
   if (!chartEl.value) return
   if (!chart) chart = echarts.init(chartEl.value)
   chart.setOption({

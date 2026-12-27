@@ -28,7 +28,7 @@ func registerModules(r *risego.Router, db *database.DB, store *storage.Provider,
 		auth := routes.RequireUserIdentity
 		mod_api.Register(g, db, auth)
 	})
-	routes.RegisterIndex(r, db, routes.NoAuth, store, func(g *risego.Group) {
+	routes.RegisterIndex(r, db, routes.NoAuth, store, adminDeps.Cache, func(g *risego.Group) {
 		auth := routes.NoAuth
 		mod_index.Register(g, db, auth)
 	})

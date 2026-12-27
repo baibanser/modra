@@ -101,14 +101,16 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*LoginOutput, e
 	}
 	if s.cfg.Login.FailureRetry && admin.LoginFailure >= s.cfg.Login.MaxFailure &&
 		admin.UpdateTime != nil && now.Sub(*admin.UpdateTime) < 24*time.Hour {
-		return nil, authFail("请 1 天后再试")
+		// 统一失败文案，避免暴露账号是否存在/是否被锁定。
+		_ = s.pw.Verify("", in.Password)
+		return nil, authFail("用户名或密码错误")
 	}
 	if !s.pw.Verify(admin.Password, in.Password) {
 		if _, uerr := s.db.Exec(ctx,
 			`UPDATE "admin" SET "loginfailure"="loginfailure"+1, "updatetime"=$1 WHERE "id"=$2`, now, admin.ID); uerr != nil {
 			s.logger.Warn("记录登录失败次数失败", "admin_id", admin.ID, "err", uerr)
 		}
-		return nil, authFail("密码错误")
+		return nil, authFail("用户名或密码错误")
 	}
 
 	token, err := randomToken()

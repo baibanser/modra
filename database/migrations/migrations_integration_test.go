@@ -95,8 +95,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	dropAll(t, ctx, db)
 	runner := migrate.NewRunner(db, nil)
 	all := migrations.All()
-	if len(all) != 15 {
-		t.Fatalf("迁移数量 = %d，期望 15", len(all))
+	if len(all) != 16 {
+		t.Fatalf("迁移数量 = %d，期望 16", len(all))
 	}
 
 	// 1) 空库 Up：35 张业务表

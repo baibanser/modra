@@ -66,7 +66,7 @@ function download(blob: Blob, filename: string): void {
 export async function exportRows(format: ExportFormat, rows: Record<string, any>[], columns: ExportColumn[], basename: string): Promise<void> {
   const name = basename.replace(/[\\/:*?"<>|]/g, '_') || 'export'
   if (format === 'xlsx') {
-    const XLSX = await import('xlsx')
+    const XLSX = await import('@e965/xlsx')
     const data = rows.map((row) => {
       const obj: Record<string, string> = {}
       for (const c of columns) obj[c.title] = cell(c, row)

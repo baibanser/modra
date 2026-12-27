@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/baibanser/modra/app/common/dberr"
 	"github.com/baibanser/modra/app/common/i18n"
@@ -678,5 +677,3 @@ func (s *ConfigService) ConfigSelectPage(ctx context.Context, configID int64, ke
 }
 
 var identRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
-
-var _ = time.Now

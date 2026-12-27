@@ -314,8 +314,8 @@ func TestAPIUserRegisterLoginProfilePassword(t *testing.T) {
 			t.Fatalf("第 %d 次错误密码应失败", i+1)
 		}
 	}
-	if _, err := users.Login(ctx, service.LoginInput{Account: "carol", Password: "CarolSecret1"}); err == nil || !strings.Contains(err.Error(), "账号已锁定") {
-		t.Fatalf("连续失败达到上限后应锁定: %v", err)
+	if _, err := users.Login(ctx, service.LoginInput{Account: "carol", Password: "CarolSecret1"}); err == nil || !strings.Contains(err.Error(), "用户名或密码错误") {
+		t.Fatalf("连续失败达到上限后应返回统一失败文案: %v", err)
 	}
 }
 

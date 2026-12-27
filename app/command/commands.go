@@ -17,6 +17,7 @@ func All(db *database.DB) []*cobra.Command {
 		NewAdminResetPasswordCommand(db),
 		NewAdminCleanTempCommand(),
 		NewAdminCleanLogsCommand(db),
+		NewCMSSeedDemoCommand(db),
 		// </rise:commands>
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/baibanser/modra/app/api"
 	apisettings "github.com/baibanser/modra/app/api/settings"
 	"github.com/baibanser/modra/app/common/cms"
+	commonmw "github.com/baibanser/modra/app/common/middleware"
 	"github.com/baibanser/modra/app/common/storage"
 	"github.com/baibanser/risego/v2"
 	"github.com/baibanser/risego/v2/cache"
@@ -176,6 +177,10 @@ func New() (*risego.App, *database.DB, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	trustedProxies, err := resolveTrustedProxies(appCfg)
+	if err != nil {
+		return nil, nil, err
+	}
 	cacheCfg, err := config.Load[CacheConfig]("cache", config.WithDir(configDir))
 	if err != nil {
 		return nil, nil, err
@@ -184,6 +189,12 @@ func New() (*risego.App, *database.DB, error) {
 		return nil, nil, err
 	}
 	sessionYAML, err := config.Load[SessionConfig]("session", config.WithDir(configDir))
+	if err != nil {
+		return nil, nil, err
+	}
+	// Session Cookie 名与超时由 config/session.yaml（兼容回退 config/admin.yaml）决定；
+	// 在构造 Redis Session Store 前解析，使 Redis TTL 跟随 absolute_timeout。
+	sessionCfg, err := resolveSessionConfig(sessionYAML, adminCfg)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -208,7 +219,7 @@ func New() (*risego.App, *database.DB, error) {
 			Password: cacheCfg.Password,
 			DB:       cacheCfg.DB,
 		})
-		sessionStore = sessionredis.New(redisClient, 24*time.Hour)
+		sessionStore = sessionredis.New(redisClient, sessionCfg.AbsoluteTimeout)
 		cacheStore = cacheredis.New(redisClient)
 		healthChecks["redis"] = func(ctx context.Context) error {
 			return redisClient.Ping(ctx).Err()
@@ -220,6 +231,9 @@ func New() (*risego.App, *database.DB, error) {
 	opts := []risego.Option{
 		risego.WithAddr(resolveAppAddr(appCfg)),
 		risego.WithLogger(logger),
+	}
+	if len(trustedProxies) > 0 {
+		opts = append(opts, risego.WithTrustedProxies(trustedProxies))
 	}
 	if len(healthChecks) > 0 {
 		opts = append(opts, risego.WithHealthChecks(healthChecks))
@@ -254,19 +268,22 @@ func New() (*risego.App, *database.DB, error) {
 		return nil, nil, err
 	}
 	mt := metrics.New()
-	secret := keepLoginSecret(logger)
+	secret, err := keepLoginSecret(logger, adminCfg.AppDebug)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	// 基础设施全局链（ADR-102）：健康检查/指标端点在业务中间件之前，同样具备日志、
 	// 指标、Trace、Recover、安全头与请求体限制。
 	app.UseInfrastructure(infraMiddlewares(logger, mt, adminCfg.Upload.MaxSize+(1<<20))...)
-	// 后台 Session：Cookie 名与超时由 config/session.yaml（兼容回退 config/admin.yaml）决定；
-	// 本地 HTTP 开发通过 ADMIN_SESSION_INSECURE=true 关闭 Secure（仅 dev）。
-	sessionCfg, err := resolveSessionConfig(sessionYAML, adminCfg)
-	if err != nil {
-		return nil, nil, err
-	}
 	// 业务全局链（ADR-102）：仅作用于业务路由，基础设施健康检查端点不经限流/Session/CSRF。
-	app.Use(businessMiddlewares(sessionStore, sessionCfg, envInt("RATE_LIMIT_PER_MIN", 600))...)
+	// Redis 驱动下全局/登录限流切到 Redis 计数，避免多实例阈值成倍放大（单机仍保留内存实现）。
+	ratePerMin := envInt("RATE_LIMIT_PER_MIN", 600)
+	globalRateLimit := middleware.RateLimit(ratePerMin, time.Minute)
+	if redisClient != nil {
+		globalRateLimit = middleware.RedisRateLimit(redisClient, ratePerMin, time.Minute)
+	}
+	app.Use(businessMiddlewares(sessionStore, sessionCfg, globalRateLimit)...)
 	if db != nil {
 		app.OnShutdown(risego.StageClose, "database", func(ctx context.Context) error {
 			db.Close()
@@ -297,13 +314,16 @@ func New() (*risego.App, *database.DB, error) {
 		if metricsToken != "" {
 			r.Get("/metrics", metricsEndpoint(mt, metricsToken))
 		}
+		rateLimitKey := rateLimitKeyFactory(redisClient)
 		registerModules(r, db, store, admin.Deps{
 			DB: db, Cache: cacheStore, Config: adminCfg, Logger: logger, Secret: secret, Auth: routes.RequireAdminIdentity, Storage: store,
+			RateLimitKey: rateLimitKey,
 			RegisterShutdown: func(name string, fn func(context.Context) error) {
 				app.OnShutdown(risego.StageFlush, name, fn)
 			},
 		}, api.Deps{
 			DB: db, Auth: routes.RequireUserIdentity, Storage: store, Cache: cacheStore, Secret: secret, Config: apiCfg, Logger: logger,
+			RateLimitKey: rateLimitKey,
 		})
 		routes.RegisterWeb(r, store)
 	})
@@ -330,11 +350,21 @@ func infraMiddlewares(logger *slog.Logger, mt *metrics.Metrics, maxBody int64) [
 	}
 }
 
+// rateLimitKeyFactory 在 Redis 可用时返回 Redis 限流键工厂，否则返回 nil（调用方回退内存令牌桶）。
+func rateLimitKeyFactory(redisClient *goredis.Client) commonmw.RateLimitKeyFactory {
+	if redisClient == nil {
+		return nil
+	}
+	return func(n int, window time.Duration, key func(c *risego.Context) string) risego.Middleware {
+		return middleware.RedisRateLimitKey(redisClient, n, window, key)
+	}
+}
+
 // businessMiddlewares 返回业务全局中间件（ADR-102）：仅作用于业务路由，
 // 健康检查基础设施端点不经限流/Session/CSRF。
-func businessMiddlewares(sessionStore session.Store, sessionCfg session.Config, ratePerMin int) []risego.Middleware {
+func businessMiddlewares(sessionStore session.Store, sessionCfg session.Config, globalRateLimit risego.Middleware) []risego.Middleware {
 	return []risego.Middleware{
-		middleware.RateLimit(ratePerMin, time.Minute),
+		globalRateLimit,
 		middleware.Session(sessionStore, sessionCfg),
 		csrfWithAPIExemption(),
 	}
@@ -377,10 +407,31 @@ func Execute() error {
 	})
 }
 
+// flagTakesValue 返回已知需要独立值参数的全局 flag（用于跳过其值，避免把值误判为子命令）。
+func flagTakesValue(name string) bool {
+	switch name {
+	case "--config", "-c", "--config-dir", "--dir", "--env", "--log-level":
+		return true
+	}
+	return false
+}
+
 // isServeCommand 判断命令行首个非 flag 参数是否为 serve（仅对 serve 强制要求数据库配置）。
+// 支持 `--flag value`、`--flag=value` 与 `--` 终止符，避免带值全局 flag 的值被误判为子命令。
 func isServeCommand(args []string) bool {
+	skipNext := false
 	for _, arg := range args {
+		if skipNext {
+			skipNext = false
+			continue
+		}
+		if arg == "--" {
+			continue
+		}
 		if strings.HasPrefix(arg, "-") {
+			if !strings.Contains(arg, "=") && flagTakesValue(arg) {
+				skipNext = true
+			}
 			continue
 		}
 		return arg == "serve"
@@ -433,19 +484,31 @@ func csrfWithAPIExemption() risego.Middleware {
 }
 
 // keepLoginSecret 解析 keeplogin/safecode 的 HMAC 密钥：
-// ADMIN_KEEP_LOGIN_SECRET → RISEGO_AUTH_SECRET → 进程内随机（仅开发；重启后旧 Cookie 失效）。
-func keepLoginSecret(logger *slog.Logger) []byte {
+// ADMIN_KEEP_LOGIN_SECRET → RISEGO_AUTH_SECRET；非调试模式缺失或长度 < 32 字节直接 fail-fast，
+// 仅 APP_DEBUG=true 时允许降级为进程内随机临时密钥（重启后旧会话失效）。
+func keepLoginSecret(logger *slog.Logger, appDebug bool) ([]byte, error) {
 	for _, key := range []string{"ADMIN_KEEP_LOGIN_SECRET", "RISEGO_AUTH_SECRET"} {
 		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-			return []byte(v)
+			if len(v) < 32 {
+				if !appDebug {
+					return nil, errs.NewError("invalid_argument",
+						"bootstrap: "+key+" 长度必须不小于 32 字节（当前 "+strconv.Itoa(len(v))+" 字节）；仅 APP_DEBUG=true 开发模式可放宽")
+				}
+				logger.Warn("签名密钥长度不足 32 字节（仅开发模式允许）", "key", key, "len", len(v))
+			}
+			return []byte(v), nil
 		}
+	}
+	if !appDebug {
+		return nil, errs.NewError("invalid_argument",
+			"bootstrap: 未配置 ADMIN_KEEP_LOGIN_SECRET/RISEGO_AUTH_SECRET；生产模式必须配置不小于 32 字节的随机密钥（仅 APP_DEBUG=true 可生成临时密钥）")
 	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
-		panic("bootstrap: 生成临时签名密钥失败: " + err.Error())
+		return nil, errs.Wrap(err, "internal_error", "bootstrap: 生成临时签名密钥失败")
 	}
 	logger.Warn("未配置 ADMIN_KEEP_LOGIN_SECRET/RISEGO_AUTH_SECRET，已生成进程内临时密钥（重启后 keeplogin 与旧会话失效）")
-	return []byte(hex.EncodeToString(buf))
+	return []byte(hex.EncodeToString(buf)), nil
 }
 
 // envInt 解析整数环境变量；非法值回退默认值。

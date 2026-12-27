@@ -34,13 +34,14 @@ type ProfileData struct {
 	Avatar   string `json:"avatar"`
 }
 
-// ProfileInput 资料更新入参。
+// ProfileInput 资料更新入参。修改密码时 OldPassword 必填并校验当前密码。
 type ProfileInput struct {
-	Nickname string
-	Email    string
-	Mobile   string
-	Avatar   string
-	Password string
+	Nickname    string
+	Email       string
+	Mobile      string
+	Avatar      string
+	Password    string
+	OldPassword string
 }
 
 var (
@@ -111,6 +112,9 @@ func (s *ProfileService) Update(ctx context.Context, adminID int64, in ProfileIn
 		if n := len(in.Password); n < 6 || n > 30 {
 			return false, profileInvalid("密码长度必须在6-30位")
 		}
+		if in.OldPassword == "" {
+			return false, profileInvalid("请输入当前密码")
+		}
 	}
 	n, err := countOf(ctx, s.db, `SELECT count(*)::bigint FROM "admin" WHERE lower("email")=lower($1) AND "id"<>$2`, in.Email, adminID)
 	if err != nil {
@@ -131,6 +135,16 @@ func (s *ProfileService) Update(ctx context.Context, adminID int64, in ProfileIn
 	now := time.Now().UTC()
 	changed := false
 	if in.Password != "" {
+		if in.Password == in.OldPassword {
+			return false, profileInvalid("新密码不能与当前密码相同")
+		}
+		oldHash, herr := s.currentPasswordHash(ctx, adminID)
+		if herr != nil {
+			return false, herr
+		}
+		if !s.pw.Verify(oldHash, in.OldPassword) {
+			return false, profileInvalid("当前密码错误")
+		}
 		hash, herr := s.pw.Hash(in.Password)
 		if herr != nil {
 			return false, dberr.Wrap(herr, "密码加密失败")
@@ -147,4 +161,27 @@ func (s *ProfileService) Update(ctx context.Context, adminID int64, in ProfileIn
 		}
 	}
 	return changed, nil
+}
+
+// currentPasswordHash 读取当前管理员密码哈希用于改密前校验。
+func (s *ProfileService) currentPasswordHash(ctx context.Context, adminID int64) (string, error) {
+	rows, err := s.db.Query(ctx, `SELECT COALESCE("password",'') FROM "admin" WHERE "id"=$1 LIMIT 1`, adminID)
+	if err != nil {
+		return "", dberr.Wrap(err, "校验当前密码失败")
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return "", dberr.Wrap(err, "校验当前密码失败")
+		}
+		return "", profileInvalid("管理员不存在")
+	}
+	var hash string
+	if err := rows.Scan(&hash); err != nil {
+		return "", dberr.Wrap(err, "读取当前密码失败")
+	}
+	if err := rows.Err(); err != nil {
+		return "", dberr.Wrap(err, "读取当前密码失败")
+	}
+	return hash, nil
 }

@@ -304,7 +304,7 @@ const showRecycle = computed(() => recycle.value)
 </script>
 
 <template>
-  <div class="modra-page modra-cms-archives row-eq-height">
+  <div class="modra-page modra-cms-archives">
     <div class="row row-eq-height">
       <div v-show="channelbarVisible" id="channelbar" class="col-md-2 pr-0">
         <div class="panel panel-default panel-intro" style="height: 100%">

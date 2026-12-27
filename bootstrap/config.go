@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -18,8 +19,11 @@ const configDir = "config"
 
 // AppConfig 应用配置（config/app.yaml；env RISEGO_APP_ADDR 覆盖优先）。
 // 监听地址优先级：RISEGO_APP_ADDR > config/app.yaml addr > APP_ADDR（兼容旧变量）> ":8080"。
+// TrustedProxies 为受信反向代理 CIDR 列表（如 127.0.0.1/32、10.0.0.0/8），
+// 默认空表示直连模式（忽略 X-Forwarded-For）；环境变量 RISEGO_TRUSTED_PROXIES 以逗号分隔覆盖。
 type AppConfig struct {
-	Addr string `yaml:"addr"`
+	Addr           string   `yaml:"addr"`
+	TrustedProxies []string `yaml:"trusted_proxies" config:"-"`
 }
 
 // CacheConfig 缓存/会话存储配置（config/cache.yaml；env 前缀 RISEGO_CACHE_）。
@@ -60,6 +64,34 @@ func resolveAppAddr(cfg AppConfig) string {
 		return addr
 	}
 	return ":8080"
+}
+
+// resolveTrustedProxies 归一化并校验受信代理 CIDR：
+// 优先级 RISEGO_TRUSTED_PROXIES（逗号分隔）> config/app.yaml trusted_proxies；默认空（不信任任何代理）。
+// 拒绝非法 CIDR 与 /0 通配（避免信任任意来源的 X-Forwarded-For）。
+func resolveTrustedProxies(cfg AppConfig) ([]string, error) {
+	raw := cfg.TrustedProxies
+	if env, ok := os.LookupEnv("RISEGO_TRUSTED_PROXIES"); ok && strings.TrimSpace(env) != "" {
+		raw = strings.Split(env, ",")
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		_, network, err := net.ParseCIDR(item)
+		if err != nil {
+			return nil, errs.NewError("invalid_argument",
+				"bootstrap: 非法 trusted_proxies CIDR "+item+"（示例 127.0.0.1/32 或 10.0.0.0/8）")
+		}
+		if ones, _ := network.Mask.Size(); ones == 0 {
+			return nil, errs.NewError("invalid_argument",
+				"bootstrap: trusted_proxies 禁止 /0 通配（会信任任意来源的 X-Forwarded-For）: "+item)
+		}
+		out = append(out, network.String())
+	}
+	return out, nil
 }
 
 // resolveCacheConfig 归一化缓存驱动并校验必填地址；兼容旧变量 REDIS_ADDR。
@@ -175,7 +207,11 @@ func configSchemas() []config.Schema {
 			return err
 		})},
 		{Name: "app", Validate: validateConfig(func(dir string) error {
-			_, err := config.Load[AppConfig]("app", config.WithDir(dir))
+			cfg, err := config.Load[AppConfig]("app", config.WithDir(dir))
+			if err != nil {
+				return err
+			}
+			_, err = resolveTrustedProxies(cfg)
 			return err
 		})},
 		{Name: "cache", Validate: validateConfig(func(dir string) error {
@@ -191,7 +227,11 @@ func configSchemas() []config.Schema {
 			if err != nil {
 				return err
 			}
-			_, err = resolveSessionConfig(cfg, settings.Config{}.WithDefaults())
+			adminCfg, err := config.Load[settings.Config]("admin", config.WithDir(dir))
+			if err != nil {
+				return err
+			}
+			_, err = resolveSessionConfig(cfg, adminCfg.WithDefaults())
 			return err
 		})},
 		{Name: "queue", Validate: validateConfig(func(dir string) error {

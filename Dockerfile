@@ -25,9 +25,10 @@ RUN apk add --no-cache ca-certificates tzdata \
 WORKDIR /app
 COPY --from=backend /out/modra /app/modra
 COPY --from=backend /src/public/admin /app/public/admin
+COPY --from=backend /src/public/cms-assets /app/public/cms-assets
 COPY --from=backend /src/view /app/view
 COPY --from=backend /src/config /app/config
-RUN mkdir -p /app/storage/uploads /app/storage/chunks /app/storage/logs \
+RUN mkdir -p /app/storage/uploads /app/storage/chunks /app/storage/logs /app/public/cms-assets \
     && chown -R modra:modra /app/storage
 USER modra
 ENV RISEGO_APP_ADDR=:8080 \

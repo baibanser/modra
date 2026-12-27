@@ -23,6 +23,7 @@ const form = reactive({
   email: '',
   mobile: '',
   avatar: '',
+  oldpassword: '',
   password: ''
 })
 
@@ -70,6 +71,7 @@ async function loadProfile() {
 }
 
 async function resetProfile() {
+  form.oldpassword = ''
   form.password = ''
   for (const k of Object.keys(errors)) delete errors[k]
   await loadProfile()
@@ -81,6 +83,7 @@ async function save() {
     nickname: { value: form.nickname, rules: ['required'], label: '昵称' },
     email: { value: form.email, rules: ['required', 'email'], label: '邮箱' },
     mobile: { value: form.mobile, rules: ['mobile'], label: '手机号' },
+    oldpassword: { value: form.oldpassword, rules: form.password ? ['required'] : [], label: '当前密码' },
     password: { value: form.password, rules: ['password'], label: '密码' }
   }
   Object.assign(errors, validateFields(rules))
@@ -92,8 +95,10 @@ async function save() {
       email: form.email.trim(),
       mobile: form.mobile.trim(),
       avatar: form.avatar,
-      password: form.password
+      password: form.password,
+      oldpassword: form.oldpassword
     })
+    form.oldpassword = ''
     form.password = ''
     toast.success('保存成功')
     if (res.password_changed) toast.warning('密码已修改，其他设备需重新登录')
@@ -192,6 +197,11 @@ onMounted(async () => {
                   <label for="nickname" class="control-label"><span class="text-danger">*</span> 昵称：</label>
                   <input id="nickname" v-model="form.nickname" type="text" class="form-control" maxlength="50">
                   <span v-if="errors.nickname" class="help-block">{{ errors.nickname }}</span>
+                </div>
+                <div class="form-group" :class="{ 'has-error': errors.oldpassword }">
+                  <label for="oldpassword" class="control-label">当前密码：</label>
+                  <input id="oldpassword" v-model="form.oldpassword" type="password" class="form-control" maxlength="30" autocomplete="current-password" placeholder="修改密码时必填">
+                  <span v-if="errors.oldpassword" class="help-block">{{ errors.oldpassword }}</span>
                 </div>
                 <div class="form-group" :class="{ 'has-error': errors.password }">
                   <label for="password" class="control-label">新密码：</label>

@@ -81,7 +81,7 @@ func TestCMSServicePublicRead(t *testing.T) {
 		t.Fatalf("SaveArchive hidden: %v", err)
 	}
 
-	apiSvc := service.NewCMSService(db)
+	apiSvc := service.NewCMSService(db, nil)
 	site := apiSvc.Site(ctx)
 	if site.Sitename != "我的CMS网站" {
 		t.Fatalf("站点信息错误: %+v", site)
@@ -202,7 +202,7 @@ func TestCMSServiceP2(t *testing.T) {
 		t.Fatalf("SaveBlock expired: %v", err)
 	}
 
-	apiSvc := service.NewCMSService(db)
+	apiSvc := service.NewCMSService(db, nil)
 	// 单页
 	pages, err := apiSvc.Pages(ctx)
 	if err != nil || len(pages) != 1 || pages[0].ID != pageID || pages[0].URL != "/page/about.html" {

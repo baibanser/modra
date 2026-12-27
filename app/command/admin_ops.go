@@ -119,18 +119,42 @@ func NewAdminCleanTempCommand() *cobra.Command {
 			uploadDir := filepath.Join(root, "uploads")
 			removedDirs, removedFiles := 0, 0
 			if entries, err := os.ReadDir(chunkDir); err == nil {
-				for _, e := range entries {
-					if !e.IsDir() {
+				// 分片目录结构：storage/chunks/<admin_id>/<chunk_id>；同时兼容历史扁平目录。
+				for _, adminEntry := range entries {
+					if !adminEntry.IsDir() {
 						continue
 					}
-					info, ierr := e.Info()
-					if ierr != nil {
+					adminPath := filepath.Join(chunkDir, adminEntry.Name())
+					children, cerr := os.ReadDir(adminPath)
+					if cerr != nil {
 						continue
 					}
-					if info.ModTime().Before(cutoff) {
-						if os.RemoveAll(filepath.Join(chunkDir, e.Name())) == nil {
-							removedDirs++
+					hasSubDir := false
+					for _, child := range children {
+						if !child.IsDir() {
+							continue
 						}
+						hasSubDir = true
+						info, ierr := child.Info()
+						if ierr != nil {
+							continue
+						}
+						if info.ModTime().Before(cutoff) {
+							if os.RemoveAll(filepath.Join(adminPath, child.Name())) == nil {
+								removedDirs++
+							}
+						}
+					}
+					if !hasSubDir {
+						if info, ierr := adminEntry.Info(); ierr == nil && info.ModTime().Before(cutoff) {
+							if os.RemoveAll(adminPath) == nil {
+								removedDirs++
+							}
+						}
+						continue
+					}
+					if rest, rerr := os.ReadDir(adminPath); rerr == nil && len(rest) == 0 {
+						_ = os.Remove(adminPath)
 					}
 				}
 			}

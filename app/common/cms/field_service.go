@@ -23,7 +23,7 @@ const fieldSelectSQL = `SELECT "id","source","source_id","name","type","title",
 	"weigh",
 	COALESCE(to_char("createtime" AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD HH24:MI:SS'),'') AS createtime,
 	COALESCE(to_char("updatetime" AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD HH24:MI:SS'),'') AS updatetime,
-	"isorder","iscontribute","isfilter","status"
+	"isorder","iscontribute","isfilter","ispublic","status"
 	FROM "cms_fields"`
 
 // validFieldSource 校验开放的字段来源（P2 起包含 page/special/block）。
@@ -102,7 +102,7 @@ func fieldMetaToInput(m FieldMeta) FieldSaveInput {
 		Content: m.Content, FilterList: m.FilterList, DefaultValue: m.DefaultValue, Rule: m.Rule,
 		Msg: m.Msg, Ok: m.Ok, Tip: m.Tip, Decimals: m.Decimals, Length: m.Length, Minimum: m.Minimum,
 		Maximum: m.Maximum, Extend: m.Extend, Setting: m.Setting, FaVisible: m.FaVisible, Weigh: m.Weigh,
-		IsOrder: m.IsOrder, IsContribute: m.IsContribute, IsFilter: m.IsFilter, Status: m.Status,
+		IsOrder: m.IsOrder, IsContribute: m.IsContribute, IsFilter: m.IsFilter, IsPublic: m.IsPublic, Status: m.Status,
 	}
 }
 
@@ -155,6 +155,9 @@ func (s *Service) validateFieldInput(in *FieldSaveInput) error {
 	if in.IsFilter != 0 && in.IsFilter != 1 {
 		return errs.NewError("cms.invalid", "是否可筛选取值非法")
 	}
+	if in.IsPublic != 0 && in.IsPublic != 1 {
+		return errs.NewError("cms.invalid", "是否前台公开取值非法")
+	}
 	var err error
 	if in.Content, err = normJSON(in.Content, "{}"); err != nil {
 		return err
@@ -194,12 +197,12 @@ func (s *Service) AddField(ctx context.Context, in FieldSaveInput) (int64, error
 		}
 		rows, err := tx.Query(ctx, `INSERT INTO "cms_fields" ("source","source_id","name","type","title","content","filterlist",
 			"defaultvalue","rule","msg","ok","tip","decimals","length","minimum","maximum","extend","setting","favisible","weigh",
-			"createtime","updatetime","isorder","iscontribute","isfilter","status")
-			VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19::jsonb,$20,$21,$21,$22,$23,$24,$25)
+			"createtime","updatetime","isorder","iscontribute","isfilter","ispublic","status")
+			VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19::jsonb,$20,$21,$21,$22,$23,$24,$25,$26)
 			RETURNING "id"`,
 			in.Source, in.SourceID, in.Name, in.Type, in.Title, in.Content, in.FilterList, in.DefaultValue, in.Rule,
 			in.Msg, in.Ok, in.Tip, in.Decimals, in.Length, in.Minimum, in.Maximum, in.Extend, in.Setting, in.FaVisible,
-			in.Weigh, now, in.IsOrder, in.IsContribute, in.IsFilter, in.Status)
+			in.Weigh, now, in.IsOrder, in.IsContribute, in.IsFilter, in.IsPublic, in.Status)
 		if err != nil {
 			return dberr.Wrap(err, "写入字段失败")
 		}
@@ -250,10 +253,10 @@ func (s *Service) EditField(ctx context.Context, in FieldSaveInput) error {
 		if _, err := tx.Exec(ctx, `UPDATE "cms_fields" SET "name"=$2,"type"=$3,"title"=$4,"content"=$5::jsonb,"filterlist"=$6::jsonb,
 			"defaultvalue"=$7,"rule"=$8,"msg"=$9,"ok"=$10,"tip"=$11,"decimals"=$12,"length"=$13,"minimum"=$14,"maximum"=$15,
 			"extend"=$16,"setting"=$17::jsonb,"favisible"=$18::jsonb,"weigh"=$19,"updatetime"=$20,
-			"isorder"=$21,"iscontribute"=$22,"isfilter"=$23,"status"=$24 WHERE "id"=$1`,
+			"isorder"=$21,"iscontribute"=$22,"isfilter"=$23,"ispublic"=$24,"status"=$25 WHERE "id"=$1`,
 			in.ID, in.Name, in.Type, in.Title, in.Content, in.FilterList, in.DefaultValue, in.Rule, in.Msg, in.Ok, in.Tip,
 			in.Decimals, in.Length, in.Minimum, in.Maximum, in.Extend, in.Setting, in.FaVisible, in.Weigh, now,
-			in.IsOrder, in.IsContribute, in.IsFilter, in.Status); err != nil {
+			in.IsOrder, in.IsContribute, in.IsFilter, in.IsPublic, in.Status); err != nil {
 			return dberr.Wrap(err, "更新字段失败")
 		}
 		if in.Source == SourceModel {
@@ -333,7 +336,11 @@ func (s *Service) DuplicateField(ctx context.Context, id int64) (int64, error) {
 			continue
 		}
 		in.Name = name
-		exists, err := s.SchemaColumnExists(ctx, mustSourceTable(ctx, s, src.Source, src.SourceID), name)
+		table, err := s.SourceTable(ctx, src.Source, src.SourceID)
+		if err != nil {
+			return 0, err
+		}
+		exists, err := s.SchemaColumnExists(ctx, table, name)
 		if err != nil {
 			return 0, err
 		}
@@ -363,14 +370,6 @@ func itoa(n int) string {
 	return string(b)
 }
 
-func mustSourceTable(ctx context.Context, s *Service, source string, sourceID int64) string {
-	t, err := s.SourceTable(ctx, source, sourceID)
-	if err != nil {
-		return ""
-	}
-	return t
-}
-
 // MultiUpdateFields 批量更新字段元数据（weigh/status/isorder/isfilter/iscontribute），不触发 DDL。
 func (s *Service) MultiUpdateFields(ctx context.Context, ids []int64, fields map[string]any) error {
 	if len(ids) == 0 {
@@ -393,7 +392,7 @@ func (s *Service) MultiUpdateFields(ctx context.Context, ids []int64, fields map
 		args = append(args, st)
 		idx++
 	}
-	for _, key := range []string{"isorder", "isfilter", "iscontribute"} {
+	for _, key := range []string{"isorder", "isfilter", "iscontribute", "ispublic"} {
 		if v, ok := fields[key]; ok {
 			sets = append(sets, QuoteIdent(key)+`=$`+itoa(idx))
 			args = append(args, clamp01(toInt64(v)))

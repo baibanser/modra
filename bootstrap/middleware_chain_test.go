@@ -13,6 +13,7 @@ import (
 
 	"github.com/baibanser/risego/v2"
 	"github.com/baibanser/risego/v2/metrics"
+	"github.com/baibanser/risego/v2/middleware"
 	"github.com/baibanser/risego/v2/session"
 	"github.com/baibanser/risego/v2/session/memory"
 )
@@ -35,7 +36,7 @@ func newProbeApp(t *testing.T, cacheChecks map[string]risego.HealthCheck, ratePe
 		SameSite:        "Lax",
 		IdleTimeout:     30 * time.Minute,
 		AbsoluteTimeout: 24 * time.Hour,
-	}, ratePerMin)...)
+	}, middleware.RateLimit(ratePerMin, time.Minute))...)
 	app.Routes(func(r *risego.Router) {
 		if metricsToken != "" {
 			r.Get("/metrics", metricsEndpoint(mt, metricsToken))

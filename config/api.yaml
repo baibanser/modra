@@ -6,6 +6,7 @@
 # 未配置时由 bootstrap 生成进程内临时密钥（重启后旧 Token 失效）。
 token_ttl: 24h            # 登录令牌有效期
 default_group_id: 1       # 新注册会员默认会员组 ID（须为 normal 状态）
+check_rate_ip: 10         # 每分钟单 IP 可调用 /user/check 次数（防邮箱/手机号批量枚举）
 
 # 登录限流与连续失败锁定（对齐后台策略）
 login:

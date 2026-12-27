@@ -132,6 +132,7 @@ type FieldMeta struct {
 	IsOrder      int64  `json:"isorder" db:"isorder"`
 	IsContribute int64  `json:"iscontribute" db:"iscontribute"`
 	IsFilter     int64  `json:"isfilter" db:"isfilter"`
+	IsPublic     int64  `json:"ispublic" db:"ispublic"`
 	Status       string `json:"status" db:"status"`
 	IsSystem     bool   `json:"issystem"`
 	Disabled     bool   `json:"disabled"`
@@ -249,6 +250,7 @@ type FieldSaveInput struct {
 	IsOrder      int64  `json:"isorder"`
 	IsContribute int64  `json:"iscontribute"`
 	IsFilter     int64  `json:"isfilter"`
+	IsPublic     int64  `json:"ispublic"`
 	Status       string `json:"status"`
 	ConfirmDrop  bool   `json:"confirm_drop"`
 }

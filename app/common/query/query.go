@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/baibanser/risego/v2/errs"
+	"github.com/shopspring/decimal"
 )
 
 // Kind 是字段类型，决定参数解析与操作符行为。
@@ -23,9 +24,10 @@ type Kind string
 
 // 支持的字段类型。
 const (
-	KindText Kind = "text"
-	KindInt  Kind = "int"
-	KindTime Kind = "time"
+	KindText    Kind = "text"
+	KindInt     Kind = "int"
+	KindDecimal Kind = "decimal"
+	KindTime    Kind = "time"
 )
 
 // Field 描述白名单中的一个可筛选/排序字段。
@@ -132,27 +134,39 @@ func Build(p Params, allowed map[string]Field, searchFields []string, defaultSor
 }
 
 // FixedCond 是调用方固定的过滤条件；SQL 中的「?」按顺序替换为参数占位符，Args 为对应参数。
-// 典型用法：`a."deletetime" IS NULL`、`a."channel_id" = ANY(?::bigint[])`。
+// 约定：固定 SQL 不得使用 PostgreSQL JSON 的 `?` 操作符（改用 jsonb_exists），
+// 也不得依赖字符串字面量中的 `?`（单引号字面量内的 ? 会被原样跳过，不参与占位符计数）。
+// 占位符数量必须与 Args 数量严格一致，否则返回 invalid_argument。
 type FixedCond struct {
 	SQL  string
 	Args []any
 }
 
-func (a *argBuilder) addFixed(cond FixedCond) string {
-	if len(cond.Args) == 0 {
-		return cond.SQL
-	}
+func (a *argBuilder) addFixed(cond FixedCond) (string, error) {
 	var sb strings.Builder
 	argIdx := 0
+	inSingle := false
 	for i := 0; i < len(cond.SQL); i++ {
-		if cond.SQL[i] == '?' && argIdx < len(cond.Args) {
+		ch := cond.SQL[i]
+		if ch == '\'' {
+			inSingle = !inSingle
+			sb.WriteByte(ch)
+			continue
+		}
+		if ch == '?' && !inSingle {
+			if argIdx >= len(cond.Args) {
+				return "", errs.NewError("invalid_argument", "固定条件占位符数量多于参数")
+			}
 			sb.WriteString(a.add(cond.Args[argIdx]))
 			argIdx++
 			continue
 		}
-		sb.WriteByte(cond.SQL[i])
+		sb.WriteByte(ch)
 	}
-	return sb.String()
+	if argIdx != len(cond.Args) {
+		return "", errs.NewError("invalid_argument", "固定条件占位符数量少于参数")
+	}
+	return sb.String(), nil
 }
 
 // BuildWithFixed 在 Build 基础上追加固定条件（与 filter/search 用 AND 连接）。
@@ -188,7 +202,11 @@ func BuildWithFixed(p Params, allowed map[string]Field, searchFields []string, d
 	ab := &argBuilder{}
 	conds := make([]string, 0, len(filter)+len(fixed)+1)
 	for _, f := range fixed {
-		if c := ab.addFixed(f); c != "" {
+		c, ferr := ab.addFixed(f)
+		if ferr != nil {
+			return nil, ferr
+		}
+		if c != "" {
 			conds = append(conds, c)
 		}
 	}
@@ -331,6 +349,9 @@ func buildCondition(field string, meta Field, value any, op string, ab *argBuild
 	case "NOT NULL":
 		return col + " IS NOT NULL", nil
 	case "LIKE", "NOT LIKE", "LIKE %...%", "NOT LIKE %...%":
+		if meta.Kind != KindText {
+			return "", errs.NewError("invalid_argument", "字段不支持模糊匹配")
+		}
 		neg := strings.HasPrefix(op, "NOT ")
 		// 通配符始终先转义为字面量，再统一包裹为包含匹配，避免输入 %/_ 时退化为精确匹配。
 		pattern := "%" + likePattern(fmt.Sprint(value), false) + "%"
@@ -374,6 +395,8 @@ func buildCondition(field string, meta Field, value any, op string, ab *argBuild
 		cast := "text[]"
 		if meta.Kind == KindInt {
 			cast = "bigint[]"
+		} else if meta.Kind == KindDecimal {
+			cast = "numeric[]"
 		} else if meta.Kind == KindTime {
 			cast = "timestamptz[]"
 		}
@@ -382,20 +405,20 @@ func buildCondition(field string, meta Field, value any, op string, ab *argBuild
 		}
 		return col + " = ANY(" + ph + "::" + cast + ")", nil
 	case "BETWEEN", "NOT BETWEEN":
-		start, end, err := parseRange(value)
+		start, end, err := parseRangeTyped(meta, value)
 		if err != nil {
 			return "", err
 		}
 		parts := make([]string, 0, 2)
 		if start != nil {
-			ph, err := addTyped(ab, meta, *start)
+			ph, err := addTyped(ab, meta, start)
 			if err != nil {
 				return "", err
 			}
 			parts = append(parts, col+" >= "+ph)
 		}
 		if end != nil {
-			ph, err := addTyped(ab, meta, *end)
+			ph, err := addTyped(ab, meta, end)
 			if err != nil {
 				return "", err
 			}
@@ -404,22 +427,26 @@ func buildCondition(field string, meta Field, value any, op string, ab *argBuild
 		if len(parts) == 0 {
 			return "", nil
 		}
-		return "(" + strings.Join(parts, " AND ") + ")", nil
+		expr := "(" + strings.Join(parts, " AND ") + ")"
+		if op == "NOT BETWEEN" {
+			return "NOT " + expr, nil
+		}
+		return expr, nil
 	case "RANGE", "NOT RANGE":
-		start, end, err := parseRange(value)
+		start, end, err := parseRangeTyped(meta, value)
 		if err != nil {
 			return "", err
 		}
 		parts := make([]string, 0, 2)
 		if start != nil {
-			ph, err := addTyped(ab, meta, *start)
+			ph, err := addTyped(ab, meta, start)
 			if err != nil {
 				return "", err
 			}
 			parts = append(parts, col+" >= "+ph)
 		}
 		if end != nil {
-			ph, err := addTyped(ab, meta, *end)
+			ph, err := addTyped(ab, meta, end)
 			if err != nil {
 				return "", err
 			}
@@ -487,6 +514,16 @@ func typedValue(meta Field, value any) (any, error) {
 		}
 	case KindTime:
 		return parseTimeValue(value, false)
+	case KindDecimal:
+		s := strings.TrimSpace(fmt.Sprint(value))
+		if s == "" {
+			return nil, errs.NewError("invalid_argument", "字段需要数字")
+		}
+		d, err := decimal.NewFromString(s)
+		if err != nil {
+			return nil, errs.NewError("invalid_argument", "字段需要数字", errs.WithCause(err))
+		}
+		return d.String(), nil
 	default:
 		return fmt.Sprint(value), nil
 	}
@@ -536,49 +573,80 @@ func parseTimeValue(value any, endOfDay bool) (time.Time, error) {
 	}
 }
 
-// parseRange 解析 RANGE/BETWEEN 值：支持 "a - b"、JSON 数组、逗号分隔或单值。
-// 仅日期时：起点取 00:00:00，终点取 23:59:59（站点时区）。
-func parseRange(value any) (start, end *time.Time, err error) {
-	var left, right string
+// splitRangeParts 提取 RANGE/BETWEEN 值的左右端点字符串。
+func splitRangeParts(value any) (left, right string, ok bool) {
 	switch v := value.(type) {
 	case []any:
-		if len(v) >= 1 && v[0] != nil {
+		if len(v) == 0 {
+			return "", "", false
+		}
+		if v[0] != nil {
 			left = fmt.Sprint(v[0])
 		}
 		if len(v) >= 2 && v[1] != nil {
 			right = fmt.Sprint(v[1])
 		}
+		return left, right, true
 	case string:
 		s := strings.TrimSpace(v)
 		if s == "" {
-			return nil, nil, nil
+			return "", "", false
 		}
 		parts := strings.Split(s, " - ")
 		if len(parts) == 1 {
 			parts = strings.Split(s, ",")
 		}
 		if len(parts) == 1 {
-			left, right = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[0])
-		} else {
-			left, right = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
+			left = strings.TrimSpace(parts[0])
+			return left, left, true
 		}
+		return strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), true
 	default:
 		left = fmt.Sprint(value)
-		right = left
+		return left, left, true
 	}
-	if left != "" {
-		t, perr := parseTimeValue(left, false)
-		if perr != nil {
-			return nil, nil, perr
-		}
-		start = &t
+}
+
+// parseRangeTyped 按字段类型解析 RANGE/BETWEEN 端点：整型按 int64、小数按 decimal、
+// 时间按站点时区解析（仅日期时终点扩展至 23:59:59），文本按字符串边界。
+func parseRangeTyped(meta Field, value any) (start, end any, err error) {
+	left, right, ok := splitRangeParts(value)
+	if !ok {
+		return nil, nil, nil
 	}
-	if right != "" {
-		t, perr := parseTimeValue(right, true)
-		if perr != nil {
-			return nil, nil, perr
+	parseOne := func(raw string, endOfDay bool) (any, error) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return nil, nil
 		}
-		end = &t
+		switch meta.Kind {
+		case KindTime:
+			t, perr := parseTimeValue(raw, endOfDay)
+			if perr != nil {
+				return nil, perr
+			}
+			return t, nil
+		case KindInt:
+			n, perr := strconv.ParseInt(raw, 10, 64)
+			if perr != nil {
+				return nil, errs.NewError("invalid_argument", "范围字段需要整数", errs.WithCause(perr))
+			}
+			return n, nil
+		case KindDecimal:
+			d, perr := decimal.NewFromString(raw)
+			if perr != nil {
+				return nil, errs.NewError("invalid_argument", "范围字段需要数字", errs.WithCause(perr))
+			}
+			return d.String(), nil
+		default:
+			return raw, nil
+		}
+	}
+	if start, err = parseOne(left, false); err != nil {
+		return nil, nil, err
+	}
+	if end, err = parseOne(right, true); err != nil {
+		return nil, nil, err
 	}
 	return start, end, nil
 }

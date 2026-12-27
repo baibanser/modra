@@ -86,8 +86,26 @@ type ConfigGroupOut struct {
 	List  []ConfigItem `json:"list"`
 }
 
-// loadConfigMap 读取完整配置值（含默认值兜底），带缓存。
+// loadConfigMap 读取完整配置值（含默认值兜底），带请求级 memo 与共享缓存。
 func (s *Service) loadConfigMap(ctx context.Context) (map[string]string, error) {
+	if memo := publicRequestMemoFrom(ctx); memo != nil {
+		memo.mu.Lock()
+		if memo.configDone {
+			m, err := memo.config, memo.configErr
+			memo.mu.Unlock()
+			return m, err
+		}
+		memo.mu.Unlock()
+		m, err := s.loadConfigMapUncached(ctx)
+		memo.mu.Lock()
+		memo.config, memo.configErr, memo.configDone = m, err, true
+		memo.mu.Unlock()
+		return m, err
+	}
+	return s.loadConfigMapUncached(ctx)
+}
+
+func (s *Service) loadConfigMapUncached(ctx context.Context) (map[string]string, error) {
 	loader := func(ctx context.Context) (map[string]string, error) {
 		out := make(map[string]string, len(ConfigDefs))
 		for _, d := range ConfigDefs {

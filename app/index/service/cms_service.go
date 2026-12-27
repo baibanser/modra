@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/baibanser/modra/app/common/cms"
+	"github.com/baibanser/risego/v2/cache"
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 )
@@ -20,8 +21,8 @@ type CMSService struct {
 }
 
 // NewCMSService 构造前台页面服务。
-func NewCMSService(db *database.DB) *CMSService {
-	return &CMSService{front: cms.New(db, nil)}
+func NewCMSService(db *database.DB, store cache.Store) *CMSService {
+	return &CMSService{front: cms.New(db, store)}
 }
 
 // Meta 是页面 SEO meta。
@@ -220,6 +221,7 @@ func (s *CMSService) loadBlocks(ctx context.Context, types ...string) map[string
 
 // Home 构建首页视图。
 func (s *CMSService) Home(ctx context.Context) (*HomeView, error) {
+	ctx = cms.WithPublicRequestCache(ctx)
 	site := s.front.PublicSiteInfo(ctx)
 	title := site.Title
 	if title == "" {
@@ -236,6 +238,7 @@ func (s *CMSService) Home(ctx context.Context) (*HomeView, error) {
 
 // Channel 构建栏目页视图；page 为页码；RedirectURL 非空表示外链栏目需要跳转。
 func (s *CMSService) Channel(ctx context.Context, slug string, page int) (*ChannelView, error) {
+	ctx = cms.WithPublicRequestCache(ctx)
 	ch, err := s.front.PublicChannelBySlug(ctx, slug)
 	if err != nil {
 		return nil, err
@@ -301,11 +304,6 @@ func (s *CMSService) Channel(ctx context.Context, slug string, page int) (*Chann
 	}
 	if page > totalPages {
 		page = totalPages
-		q.Page = page
-		result, err = s.front.PublicArchives(ctx, q)
-		if err != nil {
-			return nil, err
-		}
 	}
 	v.Archives = result.Rows
 	v.Pagination = buildPagination(page, limit, result.Total, func(n int) string {
@@ -339,6 +337,7 @@ func safeOutlink(raw string) (string, bool) {
 
 // Archive 构建内容详情页视图（并累加浏览次数）。
 func (s *CMSService) Archive(ctx context.Context, id int64) (*ArchiveView, error) {
+	ctx = cms.WithPublicRequestCache(ctx)
 	detail, err := s.front.PublicArchive(ctx, id)
 	if err != nil {
 		return nil, err
@@ -364,6 +363,7 @@ func (s *CMSService) Archive(ctx context.Context, id int64) (*ArchiveView, error
 
 // Tag 构建标签列表页视图。
 func (s *CMSService) Tag(ctx context.Context, name string, page int) (*TagView, error) {
+	ctx = cms.WithPublicRequestCache(ctx)
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, errs.ErrNotFound
@@ -394,10 +394,6 @@ func (s *CMSService) Tag(ctx context.Context, name string, page int) (*TagView, 
 	}
 	if page > totalPages {
 		page = totalPages
-		result, err = s.front.PublicArchives(ctx, cms.FrontArchiveQuery{Page: page, Limit: limit, Tag: name})
-		if err != nil {
-			return nil, err
-		}
 	}
 	pager := buildPagination(page, limit, result.Total, func(n int) string { return cms.TagPageURL(name, n) })
 	return &TagView{BaseView: base, TagName: name, Archives: result.Rows, Pagination: pager}, nil
@@ -405,6 +401,7 @@ func (s *CMSService) Tag(ctx context.Context, name string, page int) (*TagView, 
 
 // Search 构建搜索页视图（记录搜索日志，日志失败不阻断页面）。
 func (s *CMSService) Search(ctx context.Context, keyword string, page int) (*SearchView, error) {
+	ctx = cms.WithPublicRequestCache(ctx)
 	keyword = strings.TrimSpace(keyword)
 	if r := []rune(keyword); len(r) > 100 {
 		keyword = string(r[:100])
@@ -442,10 +439,6 @@ func (s *CMSService) Search(ctx context.Context, keyword string, page int) (*Sea
 	}
 	if page > totalPages {
 		page = totalPages
-		result, err = s.front.PublicArchives(ctx, cms.FrontArchiveQuery{Page: page, Limit: limit, Keyword: keyword})
-		if err != nil {
-			return nil, err
-		}
 	}
 	pageURL := func(n int) string {
 		if n <= 1 {
@@ -459,6 +452,7 @@ func (s *CMSService) Search(ctx context.Context, keyword string, page int) (*Sea
 
 // Page 构建单页详情视图（并累加浏览量）。
 func (s *CMSService) Page(ctx context.Context, slug string) (*PageView, error) {
+	ctx = cms.WithPublicRequestCache(ctx)
 	pg, err := s.front.PublicPageBySlug(ctx, slug)
 	if err != nil {
 		return nil, err
@@ -487,6 +481,7 @@ func (s *CMSService) Page(ctx context.Context, slug string) (*PageView, error) {
 
 // Special 构建专题详情视图（并累加浏览量）。
 func (s *CMSService) Special(ctx context.Context, slug string, page int) (*SpecialView, error) {
+	ctx = cms.WithPublicRequestCache(ctx)
 	spc, err := s.front.PublicSpecialBySlug(ctx, slug)
 	if err != nil {
 		return nil, err
@@ -532,11 +527,6 @@ func (s *CMSService) Special(ctx context.Context, slug string, page int) (*Speci
 	}
 	if page > totalPages {
 		page = totalPages
-		q.Page = page
-		result, err = s.front.PublicArchives(ctx, q)
-		if err != nil {
-			return nil, err
-		}
 	}
 	pager := buildPagination(page, limit, result.Total, func(n int) string {
 		return cms.SpecialPageURL(spc.Slug, n)
@@ -547,6 +537,7 @@ func (s *CMSService) Special(ctx context.Context, slug string, page int) (*Speci
 
 // NotFound 返回 404/异常页视图（导航加载失败不阻断错误页）。
 func (s *CMSService) NotFound(ctx context.Context, message string) *NotFoundView {
+	ctx = cms.WithPublicRequestCache(ctx)
 	if strings.TrimSpace(message) == "" {
 		message = "您访问的页面不存在或已被删除"
 	}

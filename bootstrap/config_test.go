@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"io"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
@@ -84,5 +86,57 @@ func TestConfigSchemasCurrentDir(t *testing.T) {
 		if problems := p.Validate(dir); len(problems) != 0 {
 			t.Errorf("schema %s 校验现有 config 失败: %v", p.Name, problems)
 		}
+	}
+}
+
+func TestResolveTrustedProxies(t *testing.T) {
+	t.Setenv("RISEGO_TRUSTED_PROXIES", "")
+	got, err := resolveTrustedProxies(AppConfig{})
+	if err != nil || len(got) != 0 {
+		t.Fatalf("默认应为空直连模式: %v %v", got, err)
+	}
+	got, err = resolveTrustedProxies(AppConfig{TrustedProxies: []string{"127.0.0.1/32", "10.0.0.0/8"}})
+	if err != nil || len(got) != 2 || got[0] != "127.0.0.1/32" {
+		t.Fatalf("yaml CIDR 解析异常: %v %v", got, err)
+	}
+	t.Setenv("RISEGO_TRUSTED_PROXIES", "192.168.1.0/24, 127.0.0.1/32")
+	got, err = resolveTrustedProxies(AppConfig{TrustedProxies: []string{"10.0.0.0/8"}})
+	if err != nil || len(got) != 2 || got[0] != "192.168.1.0/24" {
+		t.Fatalf("环境变量应覆盖 yaml: %v %v", got, err)
+	}
+	t.Setenv("RISEGO_TRUSTED_PROXIES", "")
+	if _, err := resolveTrustedProxies(AppConfig{TrustedProxies: []string{"not-a-cidr"}}); err == nil {
+		t.Fatal("非法 CIDR 应报错")
+	}
+	t.Setenv("RISEGO_TRUSTED_PROXIES", "0.0.0.0/0")
+	if _, err := resolveTrustedProxies(AppConfig{}); err == nil {
+		t.Fatal("/0 通配应被拒绝")
+	}
+}
+
+func TestKeepLoginSecretValidation(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	t.Setenv("ADMIN_KEEP_LOGIN_SECRET", "")
+	t.Setenv("RISEGO_AUTH_SECRET", "")
+	if _, err := keepLoginSecret(logger, false); err == nil {
+		t.Fatal("非调试模式缺失密钥应 fail-fast")
+	}
+	secret, err := keepLoginSecret(logger, true)
+	if err != nil || len(secret) == 0 {
+		t.Fatalf("调试模式应允许临时密钥: %v", err)
+	}
+	short := "0123456789abcdef"
+	t.Setenv("ADMIN_KEEP_LOGIN_SECRET", short)
+	if _, err := keepLoginSecret(logger, false); err == nil {
+		t.Fatal("非调试模式短密钥应报错")
+	}
+	if _, err := keepLoginSecret(logger, true); err != nil {
+		t.Fatalf("调试模式短密钥应仅告警: %v", err)
+	}
+	strong := "0123456789abcdef0123456789abcdef"
+	t.Setenv("ADMIN_KEEP_LOGIN_SECRET", strong)
+	got, err := keepLoginSecret(logger, false)
+	if err != nil || string(got) != strong {
+		t.Fatalf("合法密钥应通过: %v", err)
 	}
 }

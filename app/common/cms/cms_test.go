@@ -191,3 +191,27 @@ func TestDefaultLiteralBounds(t *testing.T) {
 		t.Error("默认值长度不能超过 varchar 列宽")
 	}
 }
+
+func TestFieldValueForDBBoundsAndPrecision(t *testing.T) {
+	intField := FieldMeta{Name: "hits", Title: "点击", Type: FieldTypeNumber}
+	if v, err := fieldValueForDB(intField, "2147483647"); err != nil || v != int64(2147483647) {
+		t.Fatalf("int32 边界应允许: %v %v", v, err)
+	}
+	if _, err := fieldValueForDB(intField, "2147483648"); err == nil {
+		t.Fatal("超出 int32 的整数应被拒绝")
+	}
+	decField := FieldMeta{Name: "price", Title: "价格", Type: FieldTypeNumber, Decimals: 2}
+	if v, err := fieldValueForDB(decField, "1234567890.12"); err != nil || v != "1234567890.12" {
+		t.Fatalf("numeric(18,2) 合法值异常: %v %v", v, err)
+	}
+	if _, err := fieldValueForDB(decField, "1.234"); err == nil {
+		t.Fatal("超过字段小数位应被拒绝")
+	}
+	if _, err := fieldValueForDB(decField, "12345678901234567.12"); err == nil {
+		t.Fatal("超出 numeric(18,2) 整数位应被拒绝")
+	}
+	strField := FieldMeta{Name: "summary", Title: "摘要", Type: FieldTypeString, Length: 4}
+	if _, err := fieldValueForDB(strField, "12345"); err == nil {
+		t.Fatal("超出 varchar 长度应被拒绝")
+	}
+}

@@ -247,6 +247,7 @@ func (s *Service) SaveChannel(ctx context.Context, sc *Scope, in ChannelSaveInpu
 		if err != nil {
 			return 0, dberr.Wrap(err, "更新栏目失败")
 		}
+		s.InvalidatePublicChannelCache(ctx)
 		return in.ID, nil
 	}
 	var id int64
@@ -270,6 +271,7 @@ func (s *Service) SaveChannel(ctx context.Context, sc *Scope, in ChannelSaveInpu
 	if err := rows.Err(); err != nil {
 		return 0, dberr.Wrap(err, "新增栏目失败")
 	}
+	s.InvalidatePublicChannelCache(ctx)
 	return id, nil
 }
 
@@ -285,7 +287,7 @@ func (s *Service) DeleteChannels(ctx context.Context, sc *Scope, ids []int64) er
 	if len(ids) == 0 {
 		return errs.NewError("cms.invalid", "请选择要删除的栏目")
 	}
-	return s.DB.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
+	err := s.DB.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
 		for _, id := range ids {
 			if sc != nil {
 				if err := s.RequireChannel(sc, id); err != nil {
@@ -331,6 +333,11 @@ func (s *Service) DeleteChannels(ctx context.Context, sc *Scope, ids []int64) er
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.InvalidatePublicChannelCache(ctx)
+	return nil
 }
 
 // MultiUpdateChannel 批量更新栏目（weigh/status/iscontribute/isnav）。
@@ -380,6 +387,7 @@ func (s *Service) MultiUpdateChannel(ctx context.Context, sc *Scope, ids []int64
 	if err != nil {
 		return dberr.Wrap(err, "批量更新栏目失败")
 	}
+	s.InvalidatePublicChannelCache(ctx)
 	return nil
 }
 

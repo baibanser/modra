@@ -36,6 +36,7 @@ const columns: FaColumn[] = [
   { field: 'title', title: '标题', width: 160 },
   { field: 'type', title: '类型', width: 110 },
   { field: 'rule', title: '校验', width: 100 },
+  { field: 'ispublic', title: '前台公开', width: 90 },
   { field: 'weigh', title: '权重', width: 70 },
   { field: 'status', title: '状态', width: 80 },
   { field: 'operate', title: '操作', slot: 'operate', width: 220 }

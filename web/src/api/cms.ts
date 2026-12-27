@@ -52,6 +52,7 @@ export interface CmsField {
   isorder: number
   iscontribute: number
   isfilter: number
+  ispublic: number
   status: string
   issystem?: boolean
   options?: { value: string; title: string }[]
@@ -82,6 +83,7 @@ export interface FieldPayload {
   isorder: number
   iscontribute: number
   isfilter: number
+  ispublic: number
   status: string
 }
 

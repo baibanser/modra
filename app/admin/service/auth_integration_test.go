@@ -120,13 +120,13 @@ func TestLoginFailureAndLock(t *testing.T) {
 	sess := newSession(t)
 	for i := 1; i <= 3; i++ {
 		_, err := auth.Login(ctx, service.LoginInput{Username: "admin", Password: "wrong-pass", IP: "127.0.0.1", Session: sess})
-		if err == nil || !strings.Contains(err.Error(), "密码错误") {
-			t.Fatalf("第 %d 次错误密码应返回 密码错误，得到 %v", i, err)
+		if err == nil || !strings.Contains(err.Error(), "用户名或密码错误") {
+			t.Fatalf("第 %d 次错误密码应返回统一失败文案，得到 %v", i, err)
 		}
 	}
 	_, err := auth.Login(ctx, service.LoginInput{Username: "admin", Password: "Admin@123456", IP: "127.0.0.1", Session: sess})
-	if err == nil || !strings.Contains(err.Error(), "请 1 天后再试") {
-		t.Fatalf("连续失败达到上限后应锁定，得到 %v", err)
+	if err == nil || !strings.Contains(err.Error(), "用户名或密码错误") {
+		t.Fatalf("连续失败达到上限后应返回统一失败文案，得到 %v", err)
 	}
 	_, err = auth.Login(ctx, service.LoginInput{Username: "nobody", Password: "whatever", IP: "127.0.0.1", Session: sess})
 	if err == nil || !strings.Contains(err.Error(), "用户名或密码错误") {

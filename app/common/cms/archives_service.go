@@ -15,6 +15,7 @@ import (
 	"github.com/baibanser/risego/v2/database"
 	"github.com/baibanser/risego/v2/errs"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/shopspring/decimal"
 )
 
 // isUniqueViolation 判断底层 PostgreSQL 错误是否为唯一约束冲突（23505）。
@@ -115,7 +116,7 @@ func fieldKindForQuery(f FieldMeta) (query.Kind, bool) {
 		if f.Decimals == 0 {
 			return query.KindInt, true
 		}
-		return query.KindText, true
+		return query.KindDecimal, true
 	case FieldTypeDate, FieldTypeDatetime:
 		return query.KindTime, true
 	case FieldTypeTime:
@@ -514,17 +515,29 @@ func fieldValueForDB(f FieldMeta, raw any) (any, error) {
 	switch f.Type {
 	case FieldTypeNumber:
 		if f.Decimals == 0 {
-			n, err := strconv.ParseInt(s, 10, 64)
+			n, err := strconv.ParseInt(s, 10, 32)
 			if err != nil {
-				return nil, errs.NewError("cms.invalid", "字段「"+f.Title+"」必须为整数")
+				return nil, errs.NewError("cms.invalid", "字段「"+f.Title+"」必须为32位整数")
 			}
 			return n, nil
 		}
-		fl, err := strconv.ParseFloat(s, 64)
+		d, err := decimal.NewFromString(s)
 		if err != nil {
 			return nil, errs.NewError("cms.invalid", "字段「"+f.Title+"」必须为数字")
 		}
-		return fl, nil
+		scale := 0
+		if exp := d.Exponent(); exp < 0 {
+			scale = int(-exp)
+		}
+		if scale > int(f.Decimals) {
+			return nil, errs.NewError("cms.invalid", "字段「"+f.Title+"」小数位不能超过"+itoa64(f.Decimals))
+		}
+		maxIntDigits := 18 - int(f.Decimals)
+		intPart := d.Abs().Truncate(0).String()
+		if len(intPart) > maxIntDigits {
+			return nil, errs.NewError("cms.invalid", "字段「"+f.Title+"」超出数字范围")
+		}
+		return d.String(), nil
 	case FieldTypeDate:
 		if _, err := time.ParseInLocation(dateLayout, s, cmsLoc); err != nil {
 			return nil, errs.NewError("cms.invalid", "字段「"+f.Title+"」必须为日期（YYYY-MM-DD）")
@@ -552,6 +565,13 @@ func fieldValueForDB(f FieldMeta, raw any) (any, error) {
 		}
 		return s, nil
 	default:
+		if f.Type == FieldTypeString || f.Type == FieldTypeSelect || f.Type == FieldTypeSelects ||
+			f.Type == FieldTypeRadio || f.Type == FieldTypeCheckbox || f.Type == FieldTypeImage ||
+			f.Type == FieldTypeImages || f.Type == FieldTypeFile || f.Type == FieldTypeFiles || f.Type == FieldTypeSelectPage {
+			if f.Length > 0 && len([]rune(s)) > int(f.Length) {
+				return nil, errs.NewError("cms.invalid", "字段「"+f.Title+"」长度不能超过"+itoa64(f.Length))
+			}
+		}
 		return s, nil
 	}
 }

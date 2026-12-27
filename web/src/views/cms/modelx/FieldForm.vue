@@ -36,6 +36,7 @@ const form = reactive<FieldPayload>({
   isorder: 0,
   iscontribute: 0,
   isfilter: 0,
+  ispublic: 0,
   status: 'normal'
 })
 
@@ -64,7 +65,7 @@ watch(
     Object.assign(form, {
       name: '', type: 'string', title: '', content: '{}', filterlist: '{}', defaultvalue: '', rule: '', msg: '', ok: '',
       tip: '', decimals: 0, length: 0, minimum: 0, maximum: 0, extend: '', setting: '{}', favisible: '{}', weigh: 0,
-      isorder: 0, iscontribute: 0, isfilter: 0, status: 'normal'
+      isorder: 0, iscontribute: 0, isfilter: 0, ispublic: 0, status: 'normal'
     })
     if (props.fieldId !== null) {
       try {
@@ -77,7 +78,8 @@ watch(
           decimals: Number(row.decimals || 0), length: Number(row.length || 0), minimum: Number(row.minimum || 0),
           maximum: Number(row.maximum || 0), extend: row.extend || '', setting: row.setting || '{}',
           favisible: row.favisible || '{}', weigh: Number(row.weigh || 0), isorder: Number(row.isorder || 0),
-          iscontribute: Number(row.iscontribute || 0), isfilter: Number(row.isfilter || 0), status: row.status || 'normal'
+          iscontribute: Number(row.iscontribute || 0), isfilter: Number(row.isfilter || 0),
+          ispublic: Number(row.ispublic || 0), status: row.status || 'normal'
         })
       } catch {
         if (seq === loadSeq) error.value = '加载字段失败'
@@ -205,6 +207,7 @@ async function submit() {
               <label class="checkbox-inline"><input v-model="form.isfilter" type="checkbox" :true-value="1" :false-value="0"> 可筛选</label>
               <label class="checkbox-inline"><input v-model="form.isorder" type="checkbox" :true-value="1" :false-value="0"> 可排序</label>
               <label class="checkbox-inline"><input v-model="form.iscontribute" type="checkbox" :true-value="1" :false-value="0"> 可投稿</label>
+              <label class="checkbox-inline"><input v-model="form.ispublic" type="checkbox" :true-value="1" :false-value="0"> 前台公开</label>
             </div>
           </div>
           <div v-if="isDictType" class="form-group">

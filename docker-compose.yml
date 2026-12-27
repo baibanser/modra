@@ -1,4 +1,6 @@
 # Modra 本地基础设施（本机未安装 Docker 时可直接用本地 PostgreSQL/Redis 代替）
+# 注意：本文件仅用于本地演示，默认口令/弱密钥不得用于生产；
+# 所有发布端口仅绑定 127.0.0.1（避免绕过防火墙直接暴露公网）。
 services:
   postgres:
     # RiseGo 自 v2.0.1 起支持矩阵收窄为 PostgreSQL 18；PG18 官方镜像数据目录为 /var/lib/postgresql（含版本子目录）。
@@ -11,7 +13,7 @@ services:
       POSTGRES_DB: modra
       TZ: Asia/Shanghai
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - modra_pgdata:/var/lib/postgresql
     healthcheck:
@@ -24,7 +26,7 @@ services:
     image: redis:7-alpine
     container_name: modra-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - modra_redisdata:/data
     healthcheck:
@@ -48,8 +50,9 @@ services:
       RISEGO_APP_ADDR: ":8080"
       RISEGO_DATABASE_DSN: "postgres://modra:modra@postgres:5432/modra?sslmode=disable"
       REDIS_ADDR: "redis:6379"
-      # 本地 HTTP 演示默认关闭 Cookie Secure；生产 HTTPS 请删除下面一行并配置真实密钥
+      # 本地 HTTP 演示默认关闭 Cookie Secure；生产 HTTPS 请删除下面一行并配置真实强密钥
       ADMIN_SESSION_INSECURE: "true"
+      # 演示默认值仅限本地；生产必须通过环境变量注入 ≥32 字节强随机密钥
       ADMIN_KEEP_LOGIN_SECRET: "${ADMIN_KEEP_LOGIN_SECRET:-01234567890123456789012345678901}"
       ADMIN_INIT_PASSWORD: "${ADMIN_INIT_PASSWORD:-Admin@123456}"
       RISEGO_LOG_FORMAT: "text"
@@ -62,7 +65,7 @@ services:
       # AWS_ACCESS_KEY_ID: ""
       # AWS_SECRET_ACCESS_KEY: ""
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - modra_storage:/app/storage
     # 启动时自动迁移，并在初始管理员不存在时写入种子（admin:seed 幂等）
@@ -74,7 +77,7 @@ services:
     container_name: modra-adminer
     profiles: ["tools"]
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     depends_on:
       postgres:
         condition: service_healthy

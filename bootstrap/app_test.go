@@ -57,3 +57,21 @@ func TestIsAPIPath(t *testing.T) {
 		}
 	}
 }
+
+func TestIsServeCommandSkipsValueFlags(t *testing.T) {
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--config", "path", "serve"}, true},
+		{[]string{"--config=path", "serve"}, true},
+		{[]string{"--config", "serve"}, false},
+		{[]string{"--config", "path", "route:list"}, false},
+		{[]string{"-c", "path", "serve"}, true},
+	}
+	for _, tc := range cases {
+		if got := isServeCommand(tc.args); got != tc.want {
+			t.Errorf("isServeCommand(%v) = %v, want %v", tc.args, got, tc.want)
+		}
+	}
+}

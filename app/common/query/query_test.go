@@ -216,3 +216,85 @@ func TestBuildQualifiedColumnsAndFixedWhere(t *testing.T) {
 		t.Fatalf("参数数量错误: %#v", sql.Args)
 	}
 }
+
+func TestBuildBetweenTypedRanges(t *testing.T) {
+	// 整型 BETWEEN
+	sql, err := Build(Params{FilterRaw: `{"id":"1,10"}`, OpRaw: `{"id":"BETWEEN"}`}, fields, nil, "id", "desc")
+	if err != nil {
+		t.Fatalf("整型 BETWEEN 失败: %v", err)
+	}
+	if !strings.Contains(sql.Where, `"id" >= $1`) || !strings.Contains(sql.Where, `"id" <= $2`) {
+		t.Fatalf("整型 BETWEEN 条件异常: %s", sql.Where)
+	}
+	if len(sql.Args) != 2 || sql.Args[0] != int64(1) || sql.Args[1] != int64(10) {
+		t.Fatalf("整型 BETWEEN 参数异常: %#v", sql.Args)
+	}
+	// 文本 BETWEEN 不应按时间解析
+	sql, err = Build(Params{FilterRaw: `{"username":"a,c"}`, OpRaw: `{"username":"BETWEEN"}`}, fields, nil, "id", "desc")
+	if err != nil {
+		t.Fatalf("文本 BETWEEN 失败: %v", err)
+	}
+	if len(sql.Args) != 2 || sql.Args[0] != "a" || sql.Args[1] != "c" {
+		t.Fatalf("文本 BETWEEN 参数异常: %#v", sql.Args)
+	}
+	// NOT BETWEEN 必须保留 NOT
+	sql, err = Build(Params{FilterRaw: `{"createtime":"2026-12-01,2026-12-21"}`, OpRaw: `{"createtime":"NOT BETWEEN"}`}, fields, nil, "id", "desc")
+	if err != nil {
+		t.Fatalf("NOT BETWEEN 失败: %v", err)
+	}
+	if !strings.HasPrefix(sql.Where, "NOT (") || !strings.Contains(sql.Where, `"createtime" >= $1`) {
+		t.Fatalf("NOT BETWEEN 缺少 NOT: %s", sql.Where)
+	}
+	// decimal 类型
+	decimalFields := map[string]Field{"price": {Kind: KindDecimal}}
+	sql, err = Build(Params{FilterRaw: `{"price":"1.5,2.50"}`, OpRaw: `{"price":"BETWEEN"}`}, decimalFields, nil, "price", "desc")
+	if err != nil {
+		t.Fatalf("decimal BETWEEN 失败: %v", err)
+	}
+	if len(sql.Args) != 2 || sql.Args[0] != "1.5" || sql.Args[1] != "2.5" {
+		t.Fatalf("decimal BETWEEN 参数异常: %#v", sql.Args)
+	}
+	if _, err := Build(Params{FilterRaw: `{"price":"abc,2"}`, OpRaw: `{"price":"BETWEEN"}`}, decimalFields, nil, "price", "desc"); err == nil {
+		t.Fatal("decimal 非法范围应报错")
+	}
+}
+
+func TestBuildLikeRejectsNonText(t *testing.T) {
+	cases := []struct {
+		name   string
+		fields map[string]Field
+		filter string
+		op     string
+	}{
+		{"integer", fields, `{"id":"1"}`, `{"id":"LIKE"}`},
+		{"decimal", map[string]Field{"price": {Kind: KindDecimal}}, `{"price":"1"}`, `{"price":"LIKE %...%"}`},
+		{"time", fields, `{"createtime":"2026-01-01"}`, `{"createtime":"LIKE"}`},
+	}
+	for _, tc := range cases {
+		if _, err := Build(Params{FilterRaw: tc.filter, OpRaw: tc.op}, tc.fields, nil, "id", "desc"); err == nil {
+			t.Errorf("%s LIKE 应返回参数错误", tc.name)
+		}
+	}
+}
+
+func TestBuildFixedCondPlaceholdersAndQuotes(t *testing.T) {
+	sql, err := BuildWithFixed(Params{Limit: 10}, fields, nil, "id", "desc", []FixedCond{
+		{SQL: `replace("username", '?', '') = ?`, Args: []any{"x"}},
+	})
+	if err != nil {
+		t.Fatalf("字面量 ? 不应计为占位符: %v", err)
+	}
+	if !strings.Contains(sql.Where, `replace("username", '?', '') = $1`) {
+		t.Fatalf("固定条件占位符替换异常: %s", sql.Where)
+	}
+	if _, err := BuildWithFixed(Params{Limit: 10}, fields, nil, "id", "desc", []FixedCond{
+		{SQL: `"id" = ? AND "id" = ?`, Args: []any{1}},
+	}); err == nil {
+		t.Fatal("占位符多于参数应报错")
+	}
+	if _, err := BuildWithFixed(Params{Limit: 10}, fields, nil, "id", "desc", []FixedCond{
+		{SQL: `"id" = ?`, Args: []any{1, 2}},
+	}); err == nil {
+		t.Fatal("参数多于占位符应报错")
+	}
+}

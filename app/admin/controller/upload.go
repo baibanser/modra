@@ -27,8 +27,12 @@ func (ctl *UploadController) Upload(c *risego.Context) error {
 		return response.Fail(c, "请先登录")
 	}
 	r := c.Request()
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	// 内存阈值低于全局 BodyLimit（upload.maxsize+1MB），避免大文件在内存中多份拷贝；超出部分落临时文件。
+	if err := r.ParseMultipartForm(4 << 20); err != nil {
 		return response.Fail(c, "上传数据解析失败")
+	}
+	if r.MultipartForm != nil {
+		defer func() { _ = r.MultipartForm.RemoveAll() }()
 	}
 	ctx := r.Context()
 	maxSize := ctl.uploads.MaxSize()

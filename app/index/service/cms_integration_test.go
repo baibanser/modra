@@ -84,7 +84,7 @@ func TestIndexServiceViews(t *testing.T) {
 		ids = append(ids, id)
 	}
 
-	isvc := indexsvc.NewCMSService(db)
+	isvc := indexsvc.NewCMSService(db, nil)
 	home, err := isvc.Home(ctx)
 	if err != nil {
 		t.Fatalf("Home: %v", err)
@@ -237,7 +237,7 @@ func TestIndexServiceP2(t *testing.T) {
 		t.Fatalf("SaveBlock archive bottom: %v", err)
 	}
 
-	isvc := indexsvc.NewCMSService(db)
+	isvc := indexsvc.NewCMSService(db, nil)
 	// 单页视图
 	pv, err := isvc.Page(ctx, "about")
 	if err != nil {

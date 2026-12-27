@@ -2,7 +2,7 @@
 
 RiseGo v2.1.6 + PostgreSQL 18 + Vue 3 / TypeScript。规划文档见 `docs/01-开发方案.md` 与 `docs/02-数据库字典.md`。
 
-当前已完成 P0–P5：四模块骨架、14 张业务表迁移（0001–0010，含压测补齐的会员时间索引、会员唯一索引与查询索引）、后台种子与 `admin:seed`、登录/验证码/会话/keeplogin、AdminAuth/AdminPerm/操作日志、`init` 与菜单树、后台布局（Header/Sidebar/AddTabs/ControlSidebar）、18 套皮肤切换、动态路由与守卫；权限管理（管理员、角色组树形授权、菜单规则树/拖拽/图标、管理员日志）；常规管理（配置中心 23 种控件、附件上传/管理/选择器、个人资料、清除缓存、分类管理）；会员管理（列表/编辑/删除/批量、会员组、会员规则、余额/积分事务调整与变动日志）与仪表盘（统计卡片 + ECharts 7 日注册趋势 + 系统信息）；以及 P5 的视觉回归与修复、18 皮肤/布局/响应式走查、Playwright E2E（22 用例）、安全用例、压测索引优化、运维命令、Docker 交付文件与接口/部署/验收文档。复审整改已完成：服务端 zh-cn 中文化（菜单/规则/配置/角色树）、`/index/init` 站点配置白名单（不再泄露 SMTP 密码等敏感项）、管理员范围收紧（全部所属组可见才可管理）、配置保存值校验、验证码常量时间比较、分片上传限额与过期清理、余额/积分日志权限节点、HTTP 403 不再误登出；FastAdmin Demo 对照截图见 `docs/screenshots/demo/`。
+当前已完成 P0–P5 及评审整改：四模块骨架、14 张业务表迁移（0001–0010，含压测补齐的会员时间索引、会员唯一索引与查询索引）与 CMS 21 张表迁移（0011–0016，含字段前台公开标记 `ispublic`）、后台种子与 `admin:seed`、登录/验证码/会话/keeplogin、AdminAuth/AdminPerm/操作日志、`init` 与菜单树、后台布局（Header/Sidebar/AddTabs/ControlSidebar）、18 套皮肤切换、动态路由与守卫；权限管理（管理员、角色组树形授权、菜单规则树/拖拽/图标、管理员日志）；常规管理（配置中心 23 种控件、附件上传/管理/选择器、个人资料、清除缓存、分类管理）；会员管理（列表/编辑/删除/批量、会员组、会员规则、余额/积分事务调整与变动日志）与仪表盘（统计卡片 + ECharts 7 日注册趋势 + 系统信息）；以及 P5 的视觉回归与修复、18 皮肤/布局/响应式走查、Playwright E2E（22 用例）、安全用例、压测索引优化、运维命令、Docker 交付文件与接口/部署/验收文档。复审整改已完成：服务端 zh-cn 中文化（菜单/规则/配置/角色树）、`/index/init` 站点配置白名单（不再泄露 SMTP 密码等敏感项）、管理员范围收紧（全部所属组可见才可管理）、配置保存值校验、验证码常量时间比较、分片上传限额与过期清理、余额/积分日志权限节点、HTTP 403 不再误登出；FastAdmin Demo 对照截图见 `docs/screenshots/demo/`。
 
 > `go.mod` 使用发布模块版本 `github.com/baibanser/risego/v2 v2.1.6` 与 `github.com/baibanser/risego/storage/s3` 对齐快照，已移除本地 `replace`。
 > 如需重建带 `make:module`/`make:resource` 的 `rise` CLI，可在框架源码目录执行 `GOBIN=$PWD/.bin go install ./cmd/rise`。
@@ -12,7 +12,8 @@ RiseGo v2.1.6 + PostgreSQL 18 + Vue 3 / TypeScript。规划文档见 `docs/01-�
 | 文档 | 内容 |
 | --- | --- |
 | `docs/01-开发方案.md` | 总体规划与架构设计（已校对 P5 实现差异） |
-| `docs/02-数据库字典.md` | 14 表字段/索引/种子数据字典（已补充 0008–0010 索引与种子校对） |
+| `docs/02-数据库字典.md` | 14 张核心业务表字段/索引/种子数据字典（已补充 0008–0010 索引与种子校对） |
+| [`docs/10-全维度代码评审报告.md`](docs/10-全维度代码评审报告.md) | 全维度评审问题清单（C/S/P/M）与分阶段治理路线 |
 | [`docs/03-接口文档.md`](docs/03-接口文档.md) | 全部 `/admin/api` 接口、响应协议、查询引擎、上传协议、权限节点与 FastAdmin 差异 |
 | [`docs/04-部署与运维手册.md`](docs/04-部署与运维手册.md) | 环境变量、Docker/裸机/Nginx 部署、迁移种子、运维命令、备份升级、排障 |
 | [`docs/05-P5-验收报告.md`](docs/05-P5-验收报告.md) | 视觉回归、皮肤/响应式走查、E2E/安全/性能结果、DoD 核对与未验证项 |
@@ -44,7 +45,8 @@ cd web && npm install && npm run build   # 输出 ../public/admin；若服务已
 > 演示账号默认密码为 `Admin@123456`（由 `ADMIN_INIT_PASSWORD` 控制）；与 FastAdmin 在线 Demo 的 `admin` / `123456` 不同，生产环境请务必修改。
 
 - 登录默认开启图形验证码（`config/admin.yaml` 的 `login.captcha`）；本机自动化验证可临时 `RISEGO_ADMIN_LOGIN_CAPTCHA=false`，生产保持默认 true。
-- 默认 `login.ip_check=true`，反向代理部署时需正确配置可信代理，否则登录 IP 变化会掉线（与 FastAdmin 一致）。
+- 默认 `login.ip_check=true`，反向代理部署时需配置受信代理（`config/app.yaml` 的 `trusted_proxies` 或 `RISEGO_TRUSTED_PROXIES`，如 `127.0.0.1/32`；默认空表示直连并忽略 `X-Forwarded-For`），否则登录 IP 变化会掉线且全站共享代理 IP 限流桶（与 FastAdmin 一致）。
+- 非调试模式（`APP_DEBUG=false`）必须配置 ≥32 字节的 `ADMIN_KEEP_LOGIN_SECRET`（或 `RISEGO_AUTH_SECRET`），缺失或过短会启动失败。
 - 会话/缓存由 `config/cache.yaml`（`driver: redis` + `addr`，或 `RISEGO_CACHE_*`）配置；旧变量 `REDIS_ADDR` 仍兼容。未配置 Redis 时为单实例内存实现，多实例部署必须配置 Redis。
 
 ## 云存储 S3（可选，前后台共享）
@@ -111,9 +113,9 @@ RiseGo 原生包络 `{"code":"ok","message":"...","data":...}`；错误返回业
 | `app/admin/{settings,model,service,middleware,controller,routes}` | 后台配置、认证/菜单/权限/配置/日志/上传/附件/分类/仪表盘服务、中间件与全部控制器 |
 | `app/admin/mount.go` | 后台模块装配：服务构造、中间件链、`/admin/api/*` 全部路由 |
 | `app/api/{settings,service,middleware,controller,routes}` | 会员 API：配置、注册/登录/资料/改密服务、Bearer 鉴权中间件、控制器与 `/api/v1/user/*` 路由；Token 签发/吊销在 `app/common/service/user_token_service.go` |
-| `database/migrations/` | 0001–0010 迁移（14 表 / 163 字段 + 0008 性能索引 + 0009 会员唯一索引 + 0010 查询索引）与集成测试 |
+| `database/migrations/` | 0001–0016 迁移（0001–0010 核心 14 表 / 163 字段与索引；0011–0016 CMS 21 张表、唯一约束与字段公开标记）与集成测试 |
 | `database/seeders/` | 74 条规则（FastAdmin 非插件 72 + 本项目日志节点 2）、5 角色组、18 配置、13 分类、会员组/会员规则/示例会员/附件种子（幂等 + setval）与集成测试 |
-| `app/command/` | `admin:seed`、`admin:import-area`、`admin:reset-password`、`admin:clean-temp`、`admin:clean-logs` |
+| `app/command/` | `admin:seed`、`admin:import-area`、`admin:reset-password`、`admin:clean-temp`、`admin:clean-logs`、`cms:seed-demo` |
 | `scripts/{e2e-db,loadtest}/` | E2E 库重建与 10 万行压测工具 |
 | `web/src/{api,stores,router,layout,views,components,utils}` | 请求层、auth/app/tabs store、动态路由守卫、布局、页面与 `Fa*` 组件 |
 | `web/e2e/`、`web/playwright.config.ts` | Playwright E2E/安全/皮肤/截图用例与双服务配置 |
@@ -144,6 +146,7 @@ go run . admin:import-area --file ./data/area.csv
 go run . admin:reset-password --username admin            # 可用 --password 或 ADMIN_RESET_PASSWORD；留空随机生成并打印
 go run . admin:clean-temp --root storage --days 1         # 清理过期分片与 .tmp 文件
 go run . admin:clean-logs --days 30                       # 清理 N 天前管理员日志
+go run . cms:seed-demo [--force]                          # 写入 FastAdmin CMS 演示数据（模型/栏目/内容/标签/专题/单页/区块）
 ```
 
 > 集成测试会清理并重建 `modra_test` 中的业务表；多个集成测试包共用该库，`make test-integration` 已用 `-p 1` 串行执行，请勿指向非测试库。
@@ -158,7 +161,7 @@ docker compose up -d --build
 docker compose logs -f app
 ```
 
-`app` 服务启动时自动执行 `migrate && admin:seed && serve`；数据卷 `modra_pgdata`、`modra_redisdata`、`modra_storage`。生产上线前请按 `docs/04-部署与运维手册.md` 修改默认密码与 `ADMIN_KEEP_LOGIN_SECRET`、关闭 `ADMIN_SESSION_INSECURE` 并启用 HTTPS。本机验证环境无 Docker，Compose 一键启动未在本机实测（详见验收报告 §8）。
+`app` 服务启动时自动执行 `migrate && admin:seed && serve`；数据卷 `modra_pgdata`、`modra_redisdata`、`modra_storage`。Compose 仅供本地演示（端口仅绑定 `127.0.0.1`，弱默认密码/密钥仅限演示）；生产上线前请按 `docs/04-部署与运维手册.md` 修改默认密码与 `ADMIN_KEEP_LOGIN_SECRET`（≥32 字节，非调试模式缺失会启动失败）、关闭 `ADMIN_SESSION_INSECURE` 并启用 HTTPS。本机验证环境无 Docker，Compose 一键启动未在本机实测（详见验收报告 §8）。
 
 ## P5 验收摘要
 

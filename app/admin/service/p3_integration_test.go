@@ -80,32 +80,32 @@ func TestP3UploadConfigCategoryProfile(t *testing.T) {
 	}
 	// 分片上传：2 片 → merge
 	split := len(imgData) / 2
-	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunktest1234", ChunkIndex: 0, ChunkCount: 2, Filename: "chunk.png", Data: imgData[:split]}); err != nil {
+	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunktest1234", ChunkIndex: 0, ChunkCount: 2, Filename: "chunk.png", Data: imgData[:split], AdminID: 1}); err != nil {
 		t.Fatalf("上传分片 0 失败: %v", err)
 	}
-	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunktest1234", ChunkIndex: 1, ChunkCount: 2, Filename: "chunk.png", Data: imgData[split:]}); err != nil {
+	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunktest1234", ChunkIndex: 1, ChunkCount: 2, Filename: "chunk.png", Data: imgData[split:], AdminID: 1}); err != nil {
 		t.Fatalf("上传分片 1 失败: %v", err)
 	}
-	merged, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunktest1234", ChunkCount: 2, Filename: "chunk.png", Action: "merge"})
+	merged, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunktest1234", ChunkCount: 2, Filename: "chunk.png", Action: "merge", AdminID: 1})
 	if err != nil || merged.URL != res1.URL {
 		t.Fatalf("分片合并结果异常: %+v err=%v", merged, err)
 	}
-	if _, err := os.Stat(filepath.Join(chunkDir, "chunktest1234")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(chunkDir, "1", "chunktest1234")); !os.IsNotExist(err) {
 		t.Fatalf("合并后分片目录应被清理")
 	}
 	// 同一分片目录累计大小不得超过单文件上限
 	bigPart := bytes.Repeat([]byte("a"), 600<<10)
-	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunkcap1234", ChunkIndex: 0, ChunkCount: 2, Filename: "big.txt", Data: bigPart}); err != nil {
+	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunkcap1234", ChunkIndex: 0, ChunkCount: 2, Filename: "big.txt", Data: bigPart, AdminID: 1}); err != nil {
 		t.Fatalf("上传首片失败: %v", err)
 	}
-	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunkcap1234", ChunkIndex: 1, ChunkCount: 2, Filename: "big.txt", Data: bigPart}); err == nil || !strings.Contains(err.Error(), "超出限制") {
+	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunkcap1234", ChunkIndex: 1, ChunkCount: 2, Filename: "big.txt", Data: bigPart, AdminID: 1}); err == nil || !strings.Contains(err.Error(), "超出限制") {
 		t.Fatalf("分片累计大小超限应被拒绝: %v", err)
 	}
-	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunkcap1234", Action: "clean"}); err != nil {
+	if _, err := up.UploadChunk(ctx, service.ChunkInput{ChunkID: "chunkcap1234", Action: "clean", AdminID: 1}); err != nil {
 		t.Fatalf("清理分片目录失败: %v", err)
 	}
 	// 超过 24 小时的过期分片目录在下次上传时被清理
-	staleDir := filepath.Join(chunkDir, "stale12345678")
+	staleDir := filepath.Join(chunkDir, "1", "stale12345678")
 	if err := os.MkdirAll(staleDir, 0o755); err != nil {
 		t.Fatalf("创建过期分片目录失败: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestP3UploadConfigCategoryProfile(t *testing.T) {
 		t.Fatalf("修改目录时间失败: %v", err)
 	}
 	freshUpload := service.NewUploadService(db, uploadCfg, cfgSvc).WithDirs(uploadDir, chunkDir)
-	if _, err := freshUpload.UploadChunk(ctx, service.ChunkInput{ChunkID: "fresh12345678", ChunkIndex: 0, ChunkCount: 1, Filename: "x.txt", Data: []byte("x")}); err != nil {
+	if _, err := freshUpload.UploadChunk(ctx, service.ChunkInput{ChunkID: "fresh12345678", ChunkIndex: 0, ChunkCount: 1, Filename: "x.txt", Data: []byte("x"), AdminID: 1}); err != nil {
 		t.Fatalf("上传新分片失败: %v", err)
 	}
 	if _, err := os.Stat(staleDir); !os.IsNotExist(err) {
@@ -253,7 +253,11 @@ func TestP3UploadConfigCategoryProfile(t *testing.T) {
 	if _, err := auth.Login(ctx, service.LoginInput{Username: "admin", Password: "Admin@123456", IP: "127.0.0.1", Session: sess}); err != nil {
 		t.Fatalf("管理员登录失败: %v", err)
 	}
-	changed, err := profSvc.Update(ctx, 1, service.ProfileInput{Nickname: "Admin2", Email: "admin@example.com", Mobile: "", Avatar: "/assets/img/avatar.png", Password: "NewPass@123"})
+	// 改密必须校验当前密码
+	if _, err := profSvc.Update(ctx, 1, service.ProfileInput{Nickname: "Admin2", Email: "admin@example.com", Mobile: "", Avatar: "/assets/img/avatar.png", Password: "NewPass@123"}); err == nil {
+		t.Fatal("缺少当前密码时改密应被拒绝")
+	}
+	changed, err := profSvc.Update(ctx, 1, service.ProfileInput{Nickname: "Admin2", Email: "admin@example.com", Mobile: "", Avatar: "/assets/img/avatar.png", Password: "NewPass@123", OldPassword: "Admin@123456"})
 	if err != nil || !changed {
 		t.Fatalf("更新个人资料失败: changed=%v err=%v", changed, err)
 	}

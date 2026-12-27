@@ -126,26 +126,18 @@ type FrontArchivePage struct {
 	Rows  []FrontArchiveCard `json:"rows"`
 }
 
+// frontHTMLPolicy 在包初始化期单线程构造，避免并发懒初始化数据竞争。
+var frontHTMLPolicy = func() *bluemonday.Policy {
+	p := bluemonday.UGCPolicy()
+	p.AllowRelativeURLs(true)
+	p.AddTargetBlankToFullyQualifiedLinks(true)
+	return p
+}()
+
 // SanitizeHTML 使用白名单策略清洗富文本内容（前台详情与 API 共用）。
 func SanitizeHTML(raw string) string {
-	return frontHTMLPolicy().Sanitize(raw)
+	return frontHTMLPolicy.Sanitize(raw)
 }
-
-var frontHTMLPolicy = func() func() *bluemonday.Policy {
-	syncPolicy := func() *bluemonday.Policy {
-		p := bluemonday.UGCPolicy()
-		p.AllowRelativeURLs(true)
-		p.AddTargetBlankToFullyQualifiedLinks(true)
-		return p
-	}
-	var cached *bluemonday.Policy
-	return func() *bluemonday.Policy {
-		if cached == nil {
-			cached = syncPolicy()
-		}
-		return cached
-	}
-}()
 
 // StripHTMLSuffix 校验伪静态文件名：必须以 .html 结尾且主体非空。
 func StripHTMLSuffix(file string) (string, bool) {
@@ -212,14 +204,29 @@ func TagPageURL(name string, page int) string {
 // SearchURL 返回搜索页伪静态 URL。
 func SearchURL() string { return "/search.html" }
 
-// PublicSiteInfo 返回公开站点配置。
+// MaxPublicPage 是公开分页查询允许的最大页码，防止超大偏移量溢出或深分页拖慢数据库。
+const MaxPublicPage = 10000
+
+// PublicSiteInfo 返回公开站点配置（同请求内只读取一次配置）。
 func (s *Service) PublicSiteInfo(ctx context.Context) PublicSite {
+	m, err := s.loadConfigMap(ctx)
+	get := func(key string) string {
+		if err == nil {
+			if v, ok := m[key]; ok {
+				return strings.TrimSpace(v)
+			}
+		}
+		if d, ok := configDefMap[key]; ok {
+			return strings.TrimSpace(d.Value)
+		}
+		return ""
+	}
 	return PublicSite{
-		Sitename:    strings.TrimSpace(s.ConfigValue(ctx, "sitename")),
-		Sitelogo:    strings.TrimSpace(s.ConfigValue(ctx, "sitelogo")),
-		Title:       strings.TrimSpace(s.ConfigValue(ctx, "title")),
-		Keywords:    strings.TrimSpace(s.ConfigValue(ctx, "keywords")),
-		Description: strings.TrimSpace(s.ConfigValue(ctx, "description")),
+		Sitename:    get("sitename"),
+		Sitelogo:    get("sitelogo"),
+		Title:       get("title"),
+		Keywords:    get("keywords"),
+		Description: get("description"),
 	}
 }
 
@@ -232,60 +239,24 @@ type publicChannelState struct {
 }
 
 func (s *Service) loadPublicChannels(ctx context.Context) (*publicChannelState, error) {
-	all, err := s.ChannelFlat(ctx, nil)
+	if memo := publicRequestMemoFrom(ctx); memo != nil {
+		memo.mu.Lock()
+		if memo.channelsDone {
+			state, err := memo.channels, memo.channelsErr
+			memo.mu.Unlock()
+			return state, err
+		}
+		memo.mu.Unlock()
+	}
+	snap, err := s.loadPublicChannelSnapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[int64]Channel, len(all))
-	for _, ch := range all {
-		byID[ch.ID] = ch
-	}
-	statusMemo := make(map[int64]bool, len(all))
-	var chainVisible func(id int64, depth int) bool
-	chainVisible = func(id int64, depth int) bool {
-		if v, ok := statusMemo[id]; ok {
-			return v
-		}
-		ch, ok := byID[id]
-		if !ok {
-			statusMemo[id] = false
-			return false
-		}
-		okVis := ch.Status == "normal"
-		// 父链任一节点隐藏/缺失均视为不可见；depth 上限防御异常数据成环。
-		if okVis && ch.ParentID > 0 && ch.ParentID != id && depth < 64 {
-			okVis = chainVisible(ch.ParentID, depth+1)
-		} else if okVis && ch.ParentID > 0 && depth >= 64 {
-			okVis = false
-		}
-		statusMemo[id] = okVis
-		return okVis
-	}
-	state := &publicChannelState{byID: map[int64]Channel{}, nodes: map[int64]*FrontChannel{}}
-	for _, ch := range all {
-		if !chainVisible(ch.ID, 0) {
-			continue
-		}
-		state.visible = append(state.visible, ch)
-		state.byID[ch.ID] = ch
-		node := toFrontChannel(ch)
-		if ch.Type == ChannelTypePage && ch.LinkID > 0 {
-			if pg, err := s.publicPageByID(ctx, ch.LinkID); err == nil {
-				node.Page = pg
-			}
-		}
-		state.nodes[ch.ID] = node
-	}
-	// 按权重顺序挂树。
-	for _, ch := range state.visible {
-		node := state.nodes[ch.ID]
-		if ch.ParentID > 0 {
-			if p, ok := state.nodes[ch.ParentID]; ok && p.ID != node.ID {
-				p.Children = append(p.Children, node)
-				continue
-			}
-		}
-		state.tree = append(state.tree, node)
+	state := buildPublicChannelState(&snap)
+	if memo := publicRequestMemoFrom(ctx); memo != nil {
+		memo.mu.Lock()
+		memo.channels, memo.channelsErr, memo.channelsDone = state, nil, true
+		memo.mu.Unlock()
 	}
 	return state, nil
 }
@@ -301,13 +272,32 @@ func toFrontChannel(ch Channel) *FrontChannel {
 	}
 }
 
-// PublicChannelTree 返回可见栏目树。
+// trimFrontChannelTree 裁剪栏目树中的单页正文（列表/导航接口仅需栏目元数据）。
+func trimFrontChannelTree(nodes []*FrontChannel) []*FrontChannel {
+	if len(nodes) == 0 {
+		return nodes
+	}
+	out := make([]*FrontChannel, len(nodes))
+	for i, n := range nodes {
+		cp := *n
+		cp.Children = trimFrontChannelTree(n.Children)
+		if cp.Page != nil {
+			pg := *cp.Page
+			pg.Content = ""
+			cp.Page = &pg
+		}
+		out[i] = &cp
+	}
+	return out
+}
+
+// PublicChannelTree 返回可见栏目树（裁剪单页正文，详情请调用 PublicChannelBySlug）。
 func (s *Service) PublicChannelTree(ctx context.Context) ([]*FrontChannel, error) {
 	state, err := s.loadPublicChannels(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return state.tree, nil
+	return trimFrontChannelTree(state.tree), nil
 }
 
 // PublicChannelBySlug 按 diyname 或数字 id 查询可见栏目（含子栏目树）。
@@ -396,6 +386,9 @@ func (s *Service) PublicArchives(ctx context.Context, q FrontArchiveQuery) (*Fro
 	if page <= 0 {
 		page = 1
 	}
+	if page > MaxPublicPage {
+		page = MaxPublicPage
+	}
 	limit := q.Limit
 	if limit <= 0 {
 		limit = 10
@@ -482,6 +475,9 @@ func (s *Service) PublicArchives(ctx context.Context, q FrontArchiveQuery) (*Fro
 		conds = append(conds, `EXISTS (SELECT 1 FROM "cms_taggable" tg INNER JOIN "cms_tag" t ON t."id"=tg."tag_id" WHERE tg."archives_id"=a."id" AND t."status"='normal' AND t."name"=`+ph+`)`)
 	}
 	if kw := strings.TrimSpace(q.Keyword); kw != "" {
+		if r := []rune(kw); len(r) > 100 {
+			kw = string(r[:100])
+		}
 		pattern := "%" + escapeLikeFront(kw) + "%"
 		ph := addArg(pattern)
 		conds = append(conds, `(COALESCE(a."title",'') ILIKE `+ph+` ESCAPE '\' OR COALESCE(a."keywords",'') ILIKE `+ph+` ESCAPE '\' OR COALESCE(a."description",'') ILIKE `+ph+` ESCAPE '\' OR COALESCE(a."tags",'') ILIKE `+ph+` ESCAPE '\')`)
@@ -503,6 +499,14 @@ func (s *Service) PublicArchives(ctx context.Context, q FrontArchiveQuery) (*Fro
 	}
 	if total == 0 {
 		return &FrontArchivePage{Total: 0, Page: page, Limit: limit, Rows: []FrontArchiveCard{}}, nil
+	}
+	// 夹紧越界页码，避免一次空页查询后业务层再重复查询一次。
+	totalPages := int((total + int64(limit) - 1) / int64(limit))
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	if page > totalPages {
+		page = totalPages
 	}
 
 	sortCols := map[string]string{
@@ -635,7 +639,7 @@ func (s *Service) PublicArchive(ctx context.Context, id int64) (*FrontArchiveDet
 	if err != nil {
 		return nil, err
 	}
-	publicField := func(f FieldMeta) bool { return f.Status == "normal" }
+	publicField := func(f FieldMeta) bool { return f.Status == "normal" && f.IsPublic == 1 }
 	modelCols := make([]FieldMeta, 0, len(modelFields))
 	for _, f := range modelFields {
 		if publicField(f) {

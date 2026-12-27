@@ -131,7 +131,7 @@ export const generalApi = {
   classifyAttachments: (ids: number[], category: string) => post('/general/attachment/classify', { ids, category }),
 
   profileIndex: (params: Record<string, unknown>) => get<{ profile: ProfileRow; group_names: string[]; logs: ListResult }>('/general/profile/index', params),
-  updateProfile: (row: { nickname: string; email: string; mobile: string; avatar: string; password: string }) =>
+  updateProfile: (row: { nickname: string; email: string; mobile: string; avatar: string; password: string; oldpassword: string }) =>
     post<{ password_changed: boolean }>('/general/profile/update', { row }),
 
   listCategories: (params: Record<string, unknown>) => get<ListResult<CategoryRow>>('/category/index', params),

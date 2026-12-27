@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -172,51 +173,75 @@ func (s *AttachmentService) Classify(ctx context.Context, ids []int64, category 
 	return r.RowsAffected(), nil
 }
 
-// Del 删除附件记录；同一 url 无其他记录引用时按记录所属存储驱动删除物理对象。返回删除记录数。
+// attachmentLockKey 返回附件对象维度的事务级 advisory lock 键（与上传写入保持同一键）。
+func attachmentLockKey(storageName, url string) string {
+	return storageName + "|" + url
+}
+
+// Del 删除附件记录；同一 url 无其他记录引用时按记录所属存储驱动删除物理对象。
+// 删除、引用统计与物理对象清理在事务内完成，并按 storage+url 获取 advisory lock，
+// 与内容寻址上传串行化，避免并发上传同名对象时出现记录指向已删除对象的 TOCTOU。
 func (s *AttachmentService) Del(ctx context.Context, ids []int64) (int64, error) {
 	if len(ids) == 0 {
 		return 0, errs.NewError("invalid_argument", "参数错误")
-	}
-	rows, err := s.db.Query(ctx, `SELECT COALESCE("url",''),COALESCE("storage",'local') FROM "attachment" WHERE "id" = ANY($1::bigint[])`, ids)
-	if err != nil {
-		return 0, dberr.Wrap(err, "查询附件失败")
-	}
-	type attachmentRef struct{ url, storage string }
-	refs := make([]attachmentRef, 0, len(ids))
-	seen := map[string]bool{}
-	for rows.Next() {
-		var u, storageName string
-		if err := rows.Scan(&u, &storageName); err != nil {
-			rows.Close()
-			return 0, dberr.Wrap(err, "读取附件失败")
-		}
-		storageName = strings.ToLower(strings.TrimSpace(storageName))
-		if storageName == "" {
-			storageName = storage.DriverLocal
-		}
-		if u == "" {
-			continue
-		}
-		k := storageName + "\x00" + u
-		if !seen[k] {
-			seen[k] = true
-			refs = append(refs, attachmentRef{url: u, storage: storageName})
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	r, err := s.db.Exec(ctx, `DELETE FROM "attachment" WHERE "id" = ANY($1::bigint[])`, ids)
-	if err != nil {
-		return 0, dberr.Wrap(err, "删除附件失败")
 	}
 	prov, perr := s.activeStore(ctx)
 	if perr != nil {
 		slog.Warn("初始化附件存储失败，跳过物理对象清理", "err", perr)
 		prov = nil
 	}
-	if prov != nil {
+	type attachmentRef struct{ url, storage string }
+	var deleted int64
+	err := s.db.Transaction(ctx, func(ctx context.Context, tx *database.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT COALESCE("url",''),COALESCE("storage",'local') FROM "attachment"
+			WHERE "id" = ANY($1::bigint[]) ORDER BY "url", "storage" FOR UPDATE`, ids)
+		if err != nil {
+			return dberr.Wrap(err, "查询附件失败")
+		}
+		refs := make([]attachmentRef, 0, len(ids))
+		seen := map[string]bool{}
+		for rows.Next() {
+			var u, storageName string
+			if err := rows.Scan(&u, &storageName); err != nil {
+				rows.Close()
+				return dberr.Wrap(err, "读取附件失败")
+			}
+			storageName = strings.ToLower(strings.TrimSpace(storageName))
+			if storageName == "" {
+				storageName = storage.DriverLocal
+			}
+			if u == "" {
+				continue
+			}
+			k := attachmentLockKey(storageName, u)
+			if !seen[k] {
+				seen[k] = true
+				refs = append(refs, attachmentRef{url: u, storage: storageName})
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return dberr.Wrap(err, "读取附件失败")
+		}
+		// 固定顺序获取对象级锁，避免多条删除语句互相死锁。
+		lockKeys := make([]string, 0, len(refs))
+		for _, ref := range refs {
+			lockKeys = append(lockKeys, attachmentLockKey(ref.storage, ref.url))
+		}
+		sort.Strings(lockKeys)
+		for _, key := range lockKeys {
+			if _, lerr := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, key); lerr != nil {
+				return dberr.Wrap(lerr, "锁定附件对象失败")
+			}
+		}
+		r, derr := tx.Exec(ctx, `DELETE FROM "attachment" WHERE "id" = ANY($1::bigint[])`, ids)
+		if derr != nil {
+			return dberr.Wrap(derr, "删除附件失败")
+		}
+		deleted = r.RowsAffected()
+		if prov == nil || len(refs) == 0 {
+			return nil
+		}
 		needed := make([]string, 0, len(refs))
 		seenURL := map[string]bool{}
 		for _, ref := range refs {
@@ -228,7 +253,7 @@ func (s *AttachmentService) Del(ctx context.Context, ids []int64) (int64, error)
 		remaining := map[string]int64{}
 		countOK := true
 		if len(needed) > 0 {
-			crefs, cerr := s.db.Query(ctx, `SELECT "url",count(*)::bigint FROM "attachment" WHERE "url" = ANY($1::text[]) GROUP BY "url"`, needed)
+			crefs, cerr := tx.Query(ctx, `SELECT "url",count(*)::bigint FROM "attachment" WHERE "url" = ANY($1::text[]) GROUP BY "url"`, needed)
 			if cerr != nil {
 				slog.Warn("统计附件引用失败，跳过物理对象清理", "err", cerr)
 				countOK = false
@@ -267,6 +292,10 @@ func (s *AttachmentService) Del(ctx context.Context, ids []int64) (int64, error)
 				slog.Warn("删除附件物理对象失败", "storage", ref.storage, "url", ref.url, "err", derr)
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
-	return r.RowsAffected(), nil
+	return deleted, nil
 }
